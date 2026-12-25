@@ -90,8 +90,14 @@ export default function VideoPlayer({ scenes, format, voiceOn, voiceId, musicOn,
         {/* Scene background */}
         {scene && (
           <div key={scene.id} className={`absolute inset-0 bg-gradient-to-br ${scene.gradient} animate-scene`}>
-            {imageUrl ? (
-              <img src={imageUrl} alt={productName} className="absolute inset-0 w-full h-full object-cover opacity-90" />
+            {scene.imageUrl || imageUrl ? (
+              <img
+                src={scene.imageUrl || imageUrl}
+                alt={productName}
+                referrerPolicy="no-referrer"
+                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+                className="absolute inset-0 w-full h-full object-cover opacity-90"
+              />
             ) : (
               <div className="absolute inset-0 grid place-items-center">
                 <div className="text-center px-6">

@@ -11,6 +11,21 @@ export interface Scene {
   duration: number;
   visual: string; // emoji / label for visual
   gradient: string;
+  imageUrl?: string; // real product/site image assigned to this scene
+}
+
+/** Real content fetched from a product / SaaS URL by /api/analyze */
+export interface SiteAnalysis {
+  url: string;
+  requestedUrl: string;
+  title: string;
+  siteName: string;
+  description: string;
+  ogImage: string;
+  headings: string[];
+  images: string[];
+  textPreview: string;
+  analyzedAt: string;
 }
 
 export interface Project {
@@ -30,6 +45,8 @@ export interface Project {
   language: string;
   scenes: Scene[];
   script: string;
+  sourceUrl?: string;
+  analysis?: SiteAnalysis | null;
   createdAt: string;
   status: "pret" | "generation";
   views?: number;
@@ -49,4 +66,5 @@ export interface StudioConfig {
   duration: number;
   language: string;
   subtitles: boolean;
+  useSiteImages?: boolean;
 }

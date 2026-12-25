@@ -1,8 +1,49 @@
-import type { Scene, StudioConfig } from "./types";
+import type { Scene, SiteAnalysis, StudioConfig } from "./types";
 
-function extractName(cfg: StudioConfig): string {
+function truncateWords(s: string, max: number): string {
+  const t = s.replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max).replace(/\s+\S*$/, "").trim();
+  return (cut || t.slice(0, max)).trim();
+}
+
+/** "Shop — Best product | Brand" -> "Shop — Best product" (first segment) */
+function cleanSegment(t: string): string {
+  if (!t) return "";
+  let s = t.split(/\s+[|•·]\s+/)[0].split(/\s+[–—]\s+/)[0].split(/\s+-\s+/)[0].trim();
+  s = s.replace(/^(accueil|home|welcome|bienvenue)\D{0,3}$/i, "").trim();
+  if (s.split(/\s+/).length > 7) s = truncateWords(s, 48);
+  return truncateWords(s, 48);
+}
+
+function analysisName(cfg: StudioConfig, a: SiteAnalysis): string {
+  const titleSeg = cleanSegment(a.title);
+  const siteSeg = cleanSegment(a.siteName);
+  const ordered = cfg.style === "saas" ? [siteSeg, titleSeg] : [titleSeg, siteSeg];
+  for (const c of ordered) {
+    if (c && c.length >= 2 && !/^(accueil|home|welcome|bienvenue)$/i.test(c)) return c;
+  }
+  return "";
+}
+
+function firstSentence(text: string, max = 180): string {
+  if (!text) return "";
+  const parts = text
+    .replace(/\s+/g, " ")
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 30);
+  const s = parts[0] || text.trim();
+  return truncateWords(s, max);
+}
+
+function extractName(cfg: StudioConfig, analysis?: SiteAnalysis | null): string {
+  if (analysis) {
+    const n = analysisName(cfg, analysis);
+    if (n) return n;
+  }
   const v = cfg.sourceValue.trim();
-  if (!v) return "Mon Produit";
+  if (!v) return cfg.style === "saas" ? "Mon SaaS" : "Mon Produit";
   if (cfg.sourceType === "url") {
     try {
       const u = new URL(v.startsWith("http") ? v : "https://" + v);
@@ -15,58 +56,81 @@ function extractName(cfg: StudioConfig): string {
     }
   }
   if (cfg.sourceType === "saas") {
-    const first = v.split("\n")[0].slice(0, 50);
-    return first || "Mon SaaS";
+    const first = v.split("\n")[0];
+    const seg = cleanSegment(first);
+    if (seg && seg.length >= 2 && seg.split(/\s+/).length <= 7) return seg;
+    return truncateWords(first.replace(/^https?:\/\/[^\s]+/, "").trim(), 40) || "Mon SaaS";
   }
-  return v.split("\n")[0].slice(0, 50) || "Mon Produit";
+  return cleanSegment(v.split("\n")[0]) || v.split("\n")[0].slice(0, 50) || "Mon Produit";
 }
 
-export function generateProject(cfg: StudioConfig): { name: string; scenes: Scene[]; script: string } {
-  const name = extractName(cfg);
+export function generateProject(
+  cfg: StudioConfig,
+  analysis?: SiteAnalysis | null
+): { name: string; scenes: Scene[]; script: string } {
+  const name = extractName(cfg, analysis);
   const cta = cfg.cta || "Découvrir maintenant";
   const total = cfg.duration;
   const per = Math.max(3, Math.round(total / 4));
 
+  // Real content pulled from the user's website (when available)
+  const descSentence = analysis ? firstSentence(analysis.description || analysis.textPreview) : "";
+  const benefits = (analysis?.headings || []).filter(
+    (h) => h.toLowerCase() !== name.toLowerCase() && h.length >= 4
+  );
+  const benefitSpoken = benefits.slice(0, 3).join(", ");
+  const benefitLine = benefitSpoken ? ` Concrètement : ${benefitSpoken}.` : "";
+  const cap = (i: number, fallback: string) => truncateWords(benefits[i] || fallback, 46);
+
   const scripts: Record<string, Scene[]> = {
     ugc: [
-      { id: 1, title: "Hook 3 secondes", text: `Attends, tu dois voir ça… J'ai testé ${name} et je suis choquée du résultat !`, caption: "Attends, tu dois voir ça 😱", duration: per, visual: "🤳 Face caméra", gradient: "from-violet-600 to-fuchsia-500" },
-      { id: 2, title: "Le problème", text: `Avant, j'avais le même problème que toi. Rien ne marchait, j'en avais marre.`, caption: "Avant, j'en avais marre…", duration: per, visual: "😩 Avant", gradient: "from-zinc-700 to-zinc-900" },
-      { id: 3, title: "La découverte", text: `Puis j'ai découvert ${name}. Dès la première utilisation, j'ai vu la différence.`, caption: "Puis j'ai découvert ça ✨", duration: per, visual: "✨ Découverte", gradient: "from-amber-500 to-orange-600" },
+      { id: 1, title: "Hook 3 secondes", text: `Attends, tu dois voir ça… J'ai testé ${name} et je suis choquée du résultat !`, caption: cap(0, `J'ai testé ${name} 😱`), duration: per, visual: "🤳 Face caméra", gradient: "from-violet-600 to-fuchsia-500" },
+      { id: 2, title: "Le problème", text: descSentence ? `Avant, je cherchais une vraie solution. ${descSentence}` : `Avant, j'avais le même problème que toi. Rien ne marchait, j'en avais marre.`, caption: "Avant, j'en avais marre…", duration: per, visual: "😩 Avant", gradient: "from-zinc-700 to-zinc-900" },
+      { id: 3, title: "La découverte", text: `Puis j'ai découvert ${name}.${benefitLine || " Dès la première utilisation, j'ai vu la différence."}`, caption: cap(1, "Puis j'ai découvert ça ✨"), duration: per, visual: "✨ Découverte", gradient: "from-amber-500 to-orange-600" },
       { id: 4, title: "Résultat + CTA", text: `Regarde le résultat ! Si tu hésites encore, fonce. ${cta} — lien en bio !`, caption: `${cta} 👇`, duration: per, visual: "🔥 Résultat", gradient: "from-emerald-500 to-teal-600" },
     ],
     premium: [
       { id: 1, title: "Ouverture cinématique", text: `${name}. Une nouvelle expérience.`, caption: name.toUpperCase(), duration: per, visual: "🎬 Plan large", gradient: "from-zinc-900 to-violet-900" },
-      { id: 2, title: "Détail produit", text: `Chaque détail a été pensé pour vous. Qualité, performance, élégance.`, caption: "Qualité • Performance • Élégance", duration: per, visual: "🔍 Macro", gradient: "from-zinc-800 to-zinc-950" },
-      { id: 3, title: "Usage réel", text: `Dans votre quotidien, ${name} devient indispensable.`, caption: "Votre quotidien, sublimé", duration: per, visual: "🌆 Lifestyle", gradient: "from-indigo-600 to-violet-800" },
+      { id: 2, title: "Détail produit", text: descSentence || `Chaque détail a été pensé pour vous. Qualité, performance, élégance.`, caption: cap(0, "Qualité • Performance • Élégance"), duration: per, visual: "🔍 Macro", gradient: "from-zinc-800 to-zinc-950" },
+      { id: 3, title: "Usage réel", text: benefitSpoken ? `Au quotidien, ce qui change tout : ${benefitSpoken}.` : `Dans votre quotidien, ${name} devient indispensable.`, caption: cap(1, "Votre quotidien, sublimé"), duration: per, visual: "🌆 Lifestyle", gradient: "from-indigo-600 to-violet-800" },
       { id: 4, title: "Signature + CTA", text: `${name}. ${cta}.`, caption: `${cta} →`, duration: per, visual: "🏆 Signature", gradient: "from-violet-600 to-fuchsia-600" },
     ],
     "avant-apres": [
       { id: 1, title: "Avant", text: `Avant ${name}… c'était compliqué, lent, frustrant.`, caption: "AVANT 😩", duration: per, visual: "😩 Avant", gradient: "from-red-500 to-zinc-800" },
-      { id: 2, title: "Pendant", text: `Avec ${name}, tout change en quelques secondes.`, caption: "PENDANT ⚡", duration: per, visual: "⚡ Pendant", gradient: "from-amber-500 to-orange-600" },
-      { id: 3, title: "Après", text: `Après ? Regarde toi-même. Le résultat parle de lui-même.`, caption: "APRÈS ✨", duration: per, visual: "✨ Après", gradient: "from-emerald-500 to-teal-600" },
+      { id: 2, title: "Pendant", text: descSentence ? `Avec ${name}, tout change : ${descSentence}` : `Avec ${name}, tout change en quelques secondes.`, caption: cap(0, "PENDANT ⚡"), duration: per, visual: "⚡ Pendant", gradient: "from-amber-500 to-orange-600" },
+      { id: 3, title: "Après", text: benefitSpoken ? `Après ? ${benefitSpoken}. Le résultat parle de lui-même.` : `Après ? Regarde toi-même. Le résultat parle de lui-même.`, caption: cap(1, "APRÈS ✨"), duration: per, visual: "✨ Après", gradient: "from-emerald-500 to-teal-600" },
       { id: 4, title: "Preuve + CTA", text: `Des milliers de clients ont déjà choisi ${name}. ${cta} !`, caption: `${cta} 🔥`, duration: per, visual: "✅ Preuve", gradient: "from-blue-600 to-cyan-500" },
     ],
     saas: [
-      { id: 1, title: "Hook SaaS", text: `Et si vous pouviez tout faire 10x plus vite ? Découvrez ${name}.`, caption: "10x plus vite 🚀", duration: per, visual: "🚀 Dashboard", gradient: "from-blue-600 to-cyan-500" },
+      { id: 1, title: "Hook SaaS", text: descSentence ? `Découvrez ${name}. ${descSentence}` : `Et si vous pouviez tout faire 10x plus vite ? Découvrez ${name}.`, caption: cap(0, "10x plus vite 🚀"), duration: per, visual: "🚀 Dashboard", gradient: "from-blue-600 to-cyan-500" },
       { id: 2, title: "Le problème", text: `Perdre des heures sur des tâches répétitives, c'est fini.`, caption: "Fini les tâches répétitives", duration: per, visual: "⏰ Gain de temps", gradient: "from-zinc-700 to-zinc-900" },
-      { id: 3, title: "La solution", text: `${name} automatise, simplifie et booste votre productivité dès le premier jour.`, caption: "Automatisez tout ⚡", duration: per, visual: "⚙️ Automatisation", gradient: "from-violet-600 to-indigo-600" },
+      { id: 3, title: "La solution", text: benefitSpoken ? `${name} réunit l'essentiel : ${benefitSpoken}.` : `${name} automatise, simplifie et booste votre productivité dès le premier jour.`, caption: cap(1, "Automatisez tout ⚡"), duration: per, visual: "⚙️ Automatisation", gradient: "from-violet-600 to-indigo-600" },
       { id: 4, title: "CTA Essai gratuit", text: `Essai gratuit, sans carte bancaire. ${cta} !`, caption: `Essai gratuit → ${cta}`, duration: per, visual: "🎁 Essai gratuit", gradient: "from-emerald-500 to-teal-600" },
     ],
     temoignage: [
-      { id: 1, title: "Accroche témoignage", text: `Je m'appelle Sarah, et je voulais partager mon expérience avec ${name}.`, caption: "Mon expérience avec " + name, duration: per, visual: "💬 Témoignage", gradient: "from-amber-500 to-orange-600" },
-      { id: 2, title: "L'histoire", text: `Au début, j'étais sceptique. Mais après quelques jours, j'ai été bluffée.`, caption: "Au début, j'étais sceptique…", duration: per, visual: "🤔 Sceptique", gradient: "from-zinc-700 to-zinc-900" },
-      { id: 3, title: "Le résultat", text: `Aujourd'hui, je ne peux plus m'en passer. La qualité est incroyable.`, caption: "Je ne peux plus m'en passer ❤️", duration: per, visual: "❤️ Satisfait", gradient: "from-pink-500 to-rose-600" },
+      { id: 1, title: "Accroche témoignage", text: `Je m'appelle Sarah, et je voulais partager mon expérience avec ${name}.`, caption: cap(0, "Mon expérience avec " + name), duration: per, visual: "💬 Témoignage", gradient: "from-amber-500 to-orange-600" },
+      { id: 2, title: "L'histoire", text: descSentence ? `Au début, j'étais sceptique. Puis j'ai compris ce que ${name} fait vraiment : ${descSentence}` : `Au début, j'étais sceptique. Mais après quelques jours, j'ai été bluffée.`, caption: "Au début, j'étais sceptique…", duration: per, visual: "🤔 Sceptique", gradient: "from-zinc-700 to-zinc-900" },
+      { id: 3, title: "Le résultat", text: benefitSpoken ? `Aujourd'hui, je ne peux plus m'en passer : ${benefitSpoken}.` : `Aujourd'hui, je ne peux plus m'en passer. La qualité est incroyable.`, caption: cap(1, "Je ne peux plus m'en passer ❤️"), duration: per, visual: "❤️ Satisfait", gradient: "from-pink-500 to-rose-600" },
       { id: 4, title: "Recommandation + CTA", text: `Si vous hésitez, essayez. ${cta} — vous ne serez pas déçu !`, caption: `${cta} 💯`, duration: per, visual: "👍 Recommande", gradient: "from-emerald-500 to-teal-600" },
     ],
   };
 
-  const scenes = scripts[cfg.style] || scripts.ugc;
-  const script = scenes.map((s, i) => `[Scène ${i + 1} — ${s.title}]\n${s.text}`).join("\n\n");
+  const base = scripts[cfg.style] || scripts.ugc;
+  const imgs = cfg.useSiteImages === false ? [] : analysis?.images || [];
+  const scenes: Scene[] = base.map((s, i) => ({
+    ...s,
+    imageUrl: imgs.length ? imgs[i % imgs.length] : undefined,
+  }));
+
+  const header = analysis
+    ? `Source analysée : ${analysis.url}\nProduit / SaaS : ${name}${analysis.title ? `\nTitre réel de la page : ${analysis.title}` : ""}${descSentence ? `\nDescription réelle : ${descSentence}` : ""}\nImages récupérées depuis le site : ${imgs.length}\n\n`
+    : "";
+  const script = header + scenes.map((s, i) => `[Scène ${i + 1} — ${s.title}]${s.imageUrl ? " (image du site)" : ""}\n${s.text}`).join("\n\n");
   return { name, scenes, script };
 }
 
 export const GENERATION_STEPS = [
-  { label: "Analyse du produit / URL", icon: "🔍" },
+  { label: "Analyse du site : titre, texte et images réels", icon: "🔍" },
   { label: "Écriture du script publicitaire", icon: "✍️" },
   { label: "Génération de la voix off IA", icon: "🎙️" },
   { label: "Création des visuels IA", icon: "🎨" },
