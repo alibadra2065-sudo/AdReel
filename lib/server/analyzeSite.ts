@@ -142,7 +142,7 @@ function extractHeadings(html: string): string[] {
   const seen = new Set<string>();
   const re = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(html)) && out.length < 8) {
+  while ((m = re.exec(html)) && out.length < 14) {
     const t = clean(m[2]);
     if (t.length < 4 || t.length > 140) continue;
     if (/^(menu|accueil|home|skip|se connecter|login|sign up|panier|cart)$/i.test(t)) continue;
@@ -186,6 +186,116 @@ function firstSentences(text: string, max = 3): string {
     .map((s) => s.trim())
     .filter((s) => s.length >= 40 && s.length <= 320);
   return parts.slice(0, max).join(" ").trim();
+}
+
+/* ------------------------------------------------------------------ */
+/* SPA fallback: when the page is rendered by JavaScript (Vite/React */
+/* apps), the raw HTML may contain almost no text. In that case we   */
+/* fetch the same-origin JS bundles and pull the real UI strings     */
+/* (hero sentences, feature titles) and image asset URLs out of them. */
+/* ------------------------------------------------------------------ */
+
+function extractScriptUrls(html: string, base: string): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  let baseOrigin = "";
+  try { baseOrigin = new URL(base).origin; } catch { return out; }
+  const re = /<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) && out.length < 4) {
+    try {
+      const u = new URL(m[1], base);
+      if (u.origin !== baseOrigin) continue;
+      if (!/\.m?js($|\?)/i.test(u.pathname)) continue;
+      if (/(gtag|analytics|hotjar|clarity|intercom|segment)/i.test(u.href)) continue;
+      if (!seen.has(u.href)) { seen.add(u.href); out.push(u.href); }
+    } catch { /* ignore */ }
+  }
+  return out;
+}
+
+async function fetchText(url: string, timeoutMs = 8000): Promise<string> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch(url, {
+      signal: ctrl.signal,
+      headers: {
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+        accept: "*/*",
+      },
+    });
+    if (!r.ok) return "";
+    return (await r.text()).slice(0, 1_500_000);
+  } catch {
+    return "";
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+const JS_BOILERPLATE = /^(se connecter|connexion|menu|accueil|home|tableau de bord|paramètres|settings|fermer|annuler|suivant|précédent|voir plus|en savoir plus|commencer|démarrer|essayer|inscription|mot de passe|adresse e-mail|nom d'utilisateur)$/i;
+
+function quotedStrings(js: string): string[] {
+  const out: string[] = [];
+  const re = /"([^"\\\n]{18,320})"|'([^'\\\n]{18,320})'|`([^`\\$\\\n]{18,320})`/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(js)) && out.length < 4000) {
+    const s = decodeEntities((m[1] || m[2] || m[3] || "").replace(/\\n/g, " ").replace(/\s+/g, " ").trim());
+    if (s) out.push(s);
+  }
+  return out;
+}
+
+function jsSentences(js: string): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const s of quotedStrings(js)) {
+    if (out.length >= 12) break;
+    if (!/^[A-ZÀ-Ÿ0-9"«]/.test(s)) continue;
+    if (!/[.!?]/.test(s)) continue;
+    const words = s.split(/\s+/);
+    if (words.length < 7 || words.length > 48) continue;
+    if (/(https?:|www\.|function|=>|className|class=|;\s|<\/?[a-z]+[\s>])/i.test(s)) continue;
+    if (/^(import|export|const|let|var|return)\b/.test(s)) continue;
+    const k = s.toLowerCase();
+    if (!seen.has(k)) { seen.add(k); out.push(s); }
+  }
+  return out;
+}
+
+function jsHeadings(js: string): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const s of quotedStrings(js)) {
+    if (out.length >= 10) break;
+    if (s.length < 18 || s.length > 90) continue;
+    const words = s.split(/\s+/);
+    if (words.length < 3 || words.length > 12) continue;
+    if (/[.!?;{}<>()[\]\\/=_+]/.test(s)) continue;
+    if (!/^[A-ZÀ-Ÿ0-9]/.test(s)) continue;
+    if (/(https?:|className|function|const|let|var|return|px-|mt-|mb-|flex|grid|text-|bg-)/i.test(s)) continue;
+    if (JS_BOILERPLATE.test(s)) continue;
+    const k = s.toLowerCase();
+    if (!seen.has(k)) { seen.add(k); out.push(s); }
+  }
+  return out;
+}
+
+function jsImages(js: string, base: string): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const re = /["'`]([^"'`\s]+(?:\.(?:jpe?g|png|webp|avif|gif))[^"'`\s]*)["'`]/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(js)) && out.length < 10) {
+    const raw = m[1];
+    if (BAD_IMAGE_RE.test(raw)) continue;
+    try {
+      const abs = new URL(raw, base).href.split("#")[0];
+      if (!seen.has(abs)) { seen.add(abs); out.push(abs); }
+    } catch { /* ignore */ }
+  }
+  return out;
 }
 
 export async function analyzeSite(rawUrl: string): Promise<SiteAnalysis> {
@@ -241,10 +351,38 @@ export async function analyzeSite(rawUrl: string): Promise<SiteAnalysis> {
     }
   }
 
-  const headings = extractHeadings(html);
-  const bodyText = extractText(html);
-  const description = metaDesc || firstSentences(bodyText) || headings[0] || "";
-  const images = extractImages(html, finalUrl, ogImage);
+  let headings = extractHeadings(html);
+  let bodyText = extractText(html);
+  let images = extractImages(html, finalUrl, ogImage);
+  let description = metaDesc || firstSentences(bodyText) || headings[0] || "";
+
+  // SPA fallback: raw HTML contains little/no rendered text → read the JS bundles
+  if (headings.length < 3 || bodyText.length < 300 || images.length === 0) {
+    const scriptUrls = extractScriptUrls(html, finalUrl);
+    const extraSentences: string[] = [];
+    const extraHeadings: string[] = [];
+    const extraImages: string[] = [];
+    for (const url of scriptUrls) {
+      const js = await fetchText(url);
+      if (!js) continue;
+      extraSentences.push(...jsSentences(js));
+      extraHeadings.push(...jsHeadings(js));
+      extraImages.push(...jsImages(js, finalUrl));
+      if (extraSentences.length >= 6 && extraHeadings.length >= 3) break;
+    }
+    if (extraSentences.length && bodyText.length < 300) {
+      bodyText = [...extraSentences, bodyText].filter(Boolean).join("\n").slice(0, 6000);
+    }
+    if (extraHeadings.length) {
+      const seen = new Set(headings.map((h) => h.toLowerCase()));
+      headings = [...headings, ...extraHeadings.filter((h) => !seen.has(h.toLowerCase()))].slice(0, 14);
+    }
+    if (extraImages.length) {
+      const seen = new Set(images);
+      images = [...images, ...extraImages.filter((u) => !seen.has(u))].slice(0, 10);
+    }
+    if (!description) description = firstSentences(bodyText) || headings[0] || "";
+  }
 
   return {
     url: finalUrl,

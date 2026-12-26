@@ -74,10 +74,20 @@ export function generateProject(
   const per = Math.max(3, Math.round(total / 4));
 
   // Real content pulled from the user's website (when available)
-  const descSentence = analysis ? firstSentence(analysis.description || analysis.textPreview) : "";
-  const benefits = (analysis?.headings || []).filter(
-    (h) => h.toLowerCase() !== name.toLowerCase() && h.length >= 4
-  );
+  let descSentence = analysis ? firstSentence(analysis.description || analysis.textPreview) : "";
+  // Avoid "Découvrez AdReel. AdReel transforme…" repetitions
+  if (descSentence && name && descSentence.toLowerCase().startsWith(name.toLowerCase())) {
+    const stripped = descSentence.slice(name.length).replace(/^[\s:—\-–]+/, "").trim();
+    if (stripped.length >= 20) descSentence = stripped.charAt(0).toUpperCase() + stripped.slice(1);
+  }
+  const GENERIC_HEADING = /^(tout ce dont|fonctionnalités|features|tarifs?|pricing|comment ça marche|how it works|faq|questions|notre|nos |votre |vos |bienvenue|welcome|accueil|home)\b/i;
+  const cleanedHeadings = (analysis?.headings || [])
+    .map((h) => h.replace(/^\d+\.\s*/, "").replace(/\s+/g, " ").trim())
+    .filter((h) => h.length >= 4 && h.toLowerCase() !== name.toLowerCase() && !GENERIC_HEADING.test(h));
+  // Prefer short, concrete feature headings (the real benefits) over long hero titles
+  const preferred = cleanedHeadings.filter((h) => h.length >= 15 && h.length <= 85);
+  const rest = cleanedHeadings.filter((h) => !(h.length >= 15 && h.length <= 85));
+  const benefits = [...preferred, ...rest].filter((h, i, arr) => arr.findIndex((x) => x.toLowerCase() === h.toLowerCase()) === i);
   const benefitSpoken = benefits.slice(0, 3).join(", ");
   const benefitLine = benefitSpoken ? ` Concrètement : ${benefitSpoken}.` : "";
   const cap = (i: number, fallback: string) => truncateWords(benefits[i] || fallback, 46);
@@ -103,7 +113,7 @@ export function generateProject(
     ],
     saas: [
       { id: 1, title: "Hook SaaS", text: descSentence ? `Découvrez ${name}. ${descSentence}` : `Et si vous pouviez tout faire 10x plus vite ? Découvrez ${name}.`, caption: cap(0, "10x plus vite 🚀"), duration: per, visual: "🚀 Dashboard", gradient: "from-blue-600 to-cyan-500" },
-      { id: 2, title: "Le problème", text: `Perdre des heures sur des tâches répétitives, c'est fini.`, caption: "Fini les tâches répétitives", duration: per, visual: "⏰ Gain de temps", gradient: "from-zinc-700 to-zinc-900" },
+      { id: 2, title: "Le problème", text: `Gérer son activité à la main, avec des calculs, des oublis et des relances jamais envoyées… c'est fini.`, caption: "Fini les oublis et les calculs à la main", duration: per, visual: "⏰ Gain de temps", gradient: "from-zinc-700 to-zinc-900" },
       { id: 3, title: "La solution", text: benefitSpoken ? `${name} réunit l'essentiel : ${benefitSpoken}.` : `${name} automatise, simplifie et booste votre productivité dès le premier jour.`, caption: cap(1, "Automatisez tout ⚡"), duration: per, visual: "⚙️ Automatisation", gradient: "from-violet-600 to-indigo-600" },
       { id: 4, title: "CTA Essai gratuit", text: `Essai gratuit, sans carte bancaire. ${cta} !`, caption: `Essai gratuit → ${cta}`, duration: per, visual: "🎁 Essai gratuit", gradient: "from-emerald-500 to-teal-600" },
     ],
