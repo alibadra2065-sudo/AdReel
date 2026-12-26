@@ -5,7 +5,7 @@ import { Sparkles, Play, ArrowRight, Link2, Image as ImageIcon, Rocket, Mic, Mus
 import { DEMO_PROJECTS, STYLE_META } from "@/lib/templates";
 import { useState } from "react";
 
-const marquee = ["UGC Produit", "Pub Premium 4K", "Avant / Après", "Promo SaaS", "Témoignage", "TikTok Shop", "Reels", "YouTube Ads"];
+const marquee = ["UGC Produit", "Pub Premium HD", "Avant / Après", "Promo SaaS", "Témoignage", "TikTok Shop", "Reels", "YouTube Ads"];
 
 export default function Home() {
   const [url, setUrl] = useState("");
@@ -151,7 +151,7 @@ export default function Home() {
                 <Sparkles className="w-5 h-5" /> Créer ma première vidéo <ArrowRight className="w-5 h-5" />
               </Link>
               <div className="flex flex-wrap justify-center gap-x-5 gap-y-1.5 mt-5 text-xs text-violet-100">
-                {["Sans watermark", "Export 4K", "Voix off IA", "Musique incluse"].map((x) => <span key={x} className="flex items-center gap-1"><Check className="w-3.5 h-3.5" /> {x}</span>)}
+                {["Sans watermark", "Export MP4 HD", "Voix off IA", "Musique incluse"].map((x) => <span key={x} className="flex items-center gap-1"><Check className="w-3.5 h-3.5" /> {x}</span>)}
               </div>
             </div>
           </div>

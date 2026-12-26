@@ -126,14 +126,22 @@ export function generateProject(
   };
 
   const base = scripts[cfg.style] || scripts.ugc;
-  const imgs = cfg.useSiteImages === false ? [] : analysis?.images || [];
+  const siteImgs = cfg.useSiteImages === false ? [] : analysis?.images || [];
+  const uploadedImgs = cfg.images?.length
+    ? cfg.images
+    : cfg.imageUrl && /^data:image\//i.test(cfg.imageUrl)
+      ? [cfg.imageUrl]
+      : [];
+  const imgs = uploadedImgs.length
+    ? [...uploadedImgs, ...siteImgs.filter((u) => !uploadedImgs.includes(u))]
+    : siteImgs;
   const scenes: Scene[] = base.map((s, i) => ({
     ...s,
     imageUrl: imgs.length ? imgs[i % imgs.length] : undefined,
   }));
 
   const header = analysis
-    ? `Source analysée : ${analysis.url}\nProduit / SaaS : ${name}${analysis.title ? `\nTitre réel de la page : ${analysis.title}` : ""}${descSentence ? `\nDescription réelle : ${descSentence}` : ""}\nImages récupérées depuis le site : ${imgs.length}\n\n`
+    ? `Source analysée : ${analysis.url}\nProduit / SaaS : ${name}${analysis.title ? `\nTitre réel de la page : ${analysis.title}` : ""}${descSentence ? `\nDescription réelle : ${descSentence}` : ""}\nImages utilisées dans le montage : ${imgs.length} (${uploadedImgs.length} uploadée${uploadedImgs.length > 1 ? "s" : ""}, ${siteImgs.length} du site)\n\n`
     : "";
   const script = header + scenes.map((s, i) => `[Scène ${i + 1} — ${s.title}]${s.imageUrl ? " (image du site)" : ""}\n${s.text}`).join("\n\n");
   return { name, scenes, script };
@@ -146,5 +154,5 @@ export const GENERATION_STEPS = [
   { label: "Création des visuels IA", icon: "🎨" },
   { label: "Montage & sous-titres auto", icon: "✂️" },
   { label: "Ajout de la musique", icon: "🎵" },
-  { label: "Rendu haute qualité 4K", icon: "🎬" },
+  { label: "Export MP4 HD", icon: "🎬" },
 ];

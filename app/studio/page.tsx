@@ -3,6 +3,7 @@ import { Suspense, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import VideoPlayer from "@/components/VideoPlayer";
+import ExportMp4Button from "@/components/ExportMp4Button";
 import { Link2, Upload, Rocket, Type, Wand2, Mic, Music, Captions, Smartphone, Monitor, Square, Check, Loader2, Download, RefreshCw, Save, Sparkles, X, Image as ImageIcon, Film, Search, Globe } from "lucide-react";
 import { STYLE_META, VOICES, MUSICS } from "@/lib/templates";
 import { generateProject, GENERATION_STEPS } from "@/lib/engine";
@@ -39,8 +40,49 @@ function StudioInner() {
 
   const set = <K extends keyof StudioConfig>(k: K, v: StudioConfig[K]) => setCfg((c) => ({ ...c, [k]: v }));
 
-  const onFile = (f: File | undefined) => {
-    if (!f) return;
+  const fileToResizedDataUrl = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const max = 1280;
+        const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const ctx = canvas.getContext("2d");
+        URL.revokeObjectURL(url);
+        if (!ctx) return reject(new Error("Canvas indisponible"));
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.85));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Image illisible")); };
+      img.src = url;
+    });
+
+  const onFiles = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const list = Array.from(files);
+    const images = list.filter((f) => f.type.startsWith("image/")).slice(0, 6);
+    const video = list.find((f) => f.type.startsWith("video/"));
+    if (images.length) {
+      try {
+        const resized = await Promise.all(images.map(fileToResizedDataUrl));
+        set("images", resized);
+        set("imageUrl", resized[0]);
+        set("sourceType", "upload");
+        set("sourceValue", `${resized.length} image${resized.length > 1 ? "s" : ""} importée${resized.length > 1 ? "s" : ""} (${list[0].name}${resized.length > 1 ? "…" : ""})`);
+        return;
+      } catch { /* fall through to single-file handling */ }
+    }
+    if (video) {
+      set("imageUrl", URL.createObjectURL(video));
+      set("images", undefined);
+      set("sourceType", "upload");
+      set("sourceValue", video.name);
+      return;
+    }
+    const f = list[0];
     const reader = new FileReader();
     reader.onload = () => set("imageUrl", reader.result as string);
     reader.readAsDataURL(f);
@@ -136,6 +178,7 @@ function StudioInner() {
       sourceType: cfg.sourceType,
       sourceValue: cfg.sourceValue,
       imageUrl: cfg.imageUrl,
+      images: cfg.images?.length ? cfg.images : undefined,
       style: cfg.style,
       format: cfg.format,
       voice: cfg.voice,
@@ -169,7 +212,7 @@ function StudioInner() {
 
   const sourceTabs = [
     { id: "url" as const, label: "URL Produit", icon: Link2, hint: "Amazon, Shopify, TikTok Shop, ton site…" },
-    { id: "upload" as const, label: "Image / Vidéo", icon: Upload, hint: "Photo produit ou vidéo brute" },
+    { id: "upload" as const, label: "Mes captures", icon: Upload, hint: "Captures de ton app/produit (plusieurs images)" },
     { id: "saas" as const, label: "Mon SaaS", icon: Rocket, hint: "Décris ton SaaS, on fait la pub" },
     { id: "texte" as const, label: "Description", icon: Type, hint: "Nom + description libre" },
   ];
@@ -252,12 +295,21 @@ function StudioInner() {
                 )}
                 {cfg.sourceType === "upload" && (
                   <div className="mt-4">
-                    <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
-                    <button onClick={() => fileRef.current?.click()} className="w-full border-2 border-dashed border-white/15 hover:border-violet-500/60 rounded-2xl py-8 text-center transition">
-                      {cfg.imageUrl ? (
+                    <input ref={fileRef} type="file" accept="image/*,video/*" multiple className="hidden" onChange={(e) => void onFiles(e.target.files)} />
+                    <button onClick={() => fileRef.current?.click()} className="w-full border-2 border-dashed border-white/15 hover:border-violet-500/60 rounded-2xl py-6 text-center transition">
+                      {cfg.images?.length ? (
+                        <span className="flex flex-col items-center gap-3 px-4">
+                          <span className="grid grid-cols-3 sm:grid-cols-6 gap-2 w-full max-w-md">
+                            {cfg.images.map((src, i) => (
+                              <img key={i} src={src} className="w-full h-20 rounded-xl object-cover border border-white/15" alt={`capture ${i + 1}`} />
+                            ))}
+                          </span>
+                          <span className="text-xs text-zinc-400">{cfg.images.length} image{cfg.images.length > 1 ? "s" : ""} — elles seront utilisées dans les scènes, dans l'ordre. Clique pour changer.</span>
+                        </span>
+                      ) : cfg.imageUrl ? (
                         <span className="flex flex-col items-center gap-2"><img src={cfg.imageUrl} className="h-28 rounded-xl object-cover" alt="upload" /><span className="text-xs text-zinc-400">{cfg.sourceValue} — clique pour changer</span></span>
                       ) : (
-                        <span className="flex flex-col items-center gap-2"><ImageIcon className="w-8 h-8 text-zinc-500" /><span className="text-sm font-semibold">Importer une image ou vidéo</span><span className="text-xs text-zinc-500">PNG, JPG, MP4 — ton produit sera mis en avant</span></span>
+                        <span className="flex flex-col items-center gap-2"><ImageIcon className="w-8 h-8 text-zinc-500" /><span className="text-sm font-semibold">Importer tes captures / images produit</span><span className="text-xs text-zinc-500">Jusqu'à 6 images : captures de ton SaaS/produit, elles passeront dans le montage. Ou 1 vidéo.</span></span>
                       )}
                     </button>
                   </div>
@@ -376,7 +428,7 @@ function StudioInner() {
               <button onClick={() => void generate()} disabled={analyzing || (!cfg.sourceValue.trim() && !siteUrl.trim() && !cfg.imageUrl)} className="w-full bg-[#C6FF3E] text-black font-bold text-base py-4 rounded-2xl flex items-center justify-center gap-2 hover:bg-white transition disabled:opacity-40 disabled:cursor-not-allowed">
                 {analyzing ? <Loader2 className="w-5 h-5 animate-spin" /> : <Wand2 className="w-5 h-5" />} {analyzing ? "Analyse de ton site…" : "Générer ma vidéo IA"}
               </button>
-              <p className="text-[11px] text-zinc-500 text-center">Gratuit pendant la bêta • Sans watermark • Export 4K</p>
+              <p className="text-[11px] text-zinc-500 text-center">Gratuit pendant la bêta • Sans watermark • Export MP4 HD</p>
             </div>
           </div>
         )}
@@ -406,13 +458,14 @@ function StudioInner() {
             <div className="glass rounded-3xl p-4 sm:p-5">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="font-bold flex items-center gap-2"><Film className="w-4 h-4 text-[#C6FF3E]" /> Ta vidéo est prête 🎉</h2>
-                <span className="text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2.5 py-1 rounded-full">✓ Rendu 4K terminé</span>
+                <span className="text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2.5 py-1 rounded-full">Aperçu HD • {cfg.format}</span>
               </div>
-              <VideoPlayer scenes={result.scenes} format={cfg.format} voiceOn={cfg.voiceOn} voiceId={cfg.voice} musicOn={cfg.musicOn} subtitles={cfg.subtitles} imageUrl={cfg.imageUrl} productName={result.name} />
+              <VideoPlayer scenes={result.scenes} format={cfg.format} voiceOn={cfg.voiceOn} voiceId={cfg.voice} musicOn={cfg.musicOn} subtitles={cfg.subtitles} imageUrl={cfg.imageUrl} productName={result.name} cta={cfg.cta} />
               <div className="flex flex-wrap gap-2 mt-4">
                 <button onClick={saveProject} className={`flex items-center gap-2 text-sm font-bold px-4 py-2.5 rounded-full transition ${saved ? "bg-emerald-500 text-white" : "bg-[#C6FF3E] text-black hover:bg-white"}`}>
                   {saved ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />} {saved ? "Sauvegardée !" : "Sauvegarder"}
                 </button>
+                <ExportMp4Button scenes={result.scenes} format={cfg.format} productName={result.name} cta={cfg.cta} className="bg-white text-black hover:bg-[#C6FF3E]" />
                 <button onClick={downloadScript} className="flex items-center gap-2 glass text-sm font-semibold px-4 py-2.5 rounded-full hover:bg-white/10"><Download className="w-4 h-4" /> Script .txt</button>
                 <button onClick={generate} className="flex items-center gap-2 glass text-sm font-semibold px-4 py-2.5 rounded-full hover:bg-white/10"><RefreshCw className="w-4 h-4" /> Nouvelle variation</button>
                 <button onClick={() => setStep(0)} className="flex items-center gap-2 glass text-sm font-semibold px-4 py-2.5 rounded-full hover:bg-white/10"><X className="w-4 h-4" /> Modifier</button>
@@ -448,8 +501,8 @@ function StudioInner() {
               </div>
               <div className="rounded-3xl bg-gradient-to-br from-violet-700 to-fuchsia-600 p-5">
                 <p className="font-bold">Prêt à publier ?</p>
-                <p className="text-sm text-violet-100 mt-1">Formats exportés : MP4 9:16, 16:9, 1:1 — optimisés TikTok, Reels, YouTube Ads.</p>
-                <p className="text-[11px] text-violet-200 mt-2">💡 Export MP4 réel = prochaine étape (pipeline FFmpeg / Remotion). Le script + storyboard sont téléchargeables dès maintenant.</p>
+                <p className="text-sm text-violet-100 mt-1">Exporte ton MP4 HD (9:16, 16:9, 1:1) avec « Exporter en MP4 » — optimisé TikTok, Reels, YouTube Ads.</p>
+                <p className="text-[11px] text-violet-200 mt-2">💡 Le MP4 exporté est pour l'instant muet : la voix off se joue en direct dans l'aperçu. L'audio voix + musique dans le fichier arrivera avec le moteur de rendu serveur (étape suivante).</p>
               </div>
             </div>
           </div>

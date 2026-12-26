@@ -2,6 +2,7 @@
 import Link from "next/link";
 import Sidebar from "@/components/Sidebar";
 import VideoPlayer from "@/components/VideoPlayer";
+import ExportMp4Button from "@/components/ExportMp4Button";
 import { FolderOpen, Trash2, Download, RefreshCw, Play, Search, Clock } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Project } from "@/lib/types";
@@ -55,9 +56,10 @@ export default function Bibliotheque() {
             <div>
               {selected ? (
                 <div className="glass rounded-3xl p-4 sm:p-5">
-                  <VideoPlayer scenes={selected.scenes} format={selected.format} voiceOn={selected.voiceOn} voiceId={selected.voice} musicOn={selected.musicOn} subtitles imageUrl={selected.imageUrl} productName={selected.name} />
+                  <VideoPlayer scenes={selected.scenes} format={selected.format} voiceOn={selected.voiceOn} voiceId={selected.voice} musicOn={selected.musicOn} subtitles imageUrl={selected.imageUrl} productName={selected.name} cta={selected.cta} />
                   <div className="flex flex-wrap gap-2 mt-4">
                     <button onClick={() => downloadScript(selected)} className="flex items-center gap-2 bg-white text-black text-sm font-bold px-4 py-2.5 rounded-full hover:bg-[#C6FF3E] transition"><Download className="w-4 h-4" /> Télécharger le script</button>
+                    <ExportMp4Button scenes={selected.scenes} format={selected.format} productName={selected.name} cta={selected.cta} className="bg-[#C6FF3E] text-black hover:bg-white" />
                     <Link href="/studio" className="flex items-center gap-2 glass text-sm font-semibold px-4 py-2.5 rounded-full hover:bg-white/10"><RefreshCw className="w-4 h-4" /> Régénérer une variation</Link>
                   </div>
                   <div className="mt-5">

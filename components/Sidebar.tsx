@@ -33,7 +33,7 @@ export default function Sidebar() {
         <div className="flex items-center gap-2 text-sm font-bold"><Zap className="w-4 h-4 text-[#C6FF3E]" /> Crédits MVP</div>
         <p className="text-xs text-zinc-400 mt-1">Vidéos illimitées pendant le test bêta</p>
         <div className="mt-3 h-2 bg-white/10 rounded-full overflow-hidden"><div className="h-full w-full bg-[#C6FF3E] rounded-full" /></div>
-        <p className="text-[11px] text-zinc-500 mt-2">∞ vidéos • 4K • Sans watermark</p>
+        <p className="text-[11px] text-zinc-500 mt-2">∞ vidéos • Export MP4 HD • Sans watermark</p>
       </div>
       <div className="flex items-center gap-3 px-2 py-3 mt-2">
         <span className="w-9 h-9 rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 grid place-items-center font-bold text-sm">A</span>

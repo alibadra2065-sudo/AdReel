@@ -24,14 +24,24 @@ npm run dev   # http://localhost:3000
 ```
 
 ## Stack
-Next.js 14 (App Router) + TypeScript + Tailwind CSS + lucide-react
+Next.js 14 (App Router) + TypeScript + Tailwind CSS + lucide-react + mp4-muxer
+
+### Outils de rendu (pourquoi pas Chromium/FFmpeg dans Vercel ?)
+- **Export MP4 réel (navigateur)** : les scènes sont dessinées en canvas (gradient brandé, titre géant, image réelle/site ou capture uploadée, sous-titres, CTA final), encodées en H.264 via **WebCodecs** et muxées en `.mp4` avec **mp4-muxer**. Aucun binaire lourd à héberger, fonctionne dans Chrome/Edge récents. Le fichier est muet pour l'instant : la voix off reste une lecture navigateur dans l'aperçu.
+- **Images du site** : extraction HTML/JS + **proxy d'images** (`/api/image`, nécessaire pour que le canvas puisse utiliser les images distantes) + **capture d'écran Microlink** en secours quand le site n'a pas de photos (`<img>` absent, UI en CSS).
+- **Upload multi-captures** : jusqu'à 6 captures de l'app/produit, redimensionnées automatiquement, utilisées en priorité dans les scènes.
+- **Prochaine étape (worker séparé)** : Chromium headless (Playwright) + FFmpeg/Remotion + TTS audio (ElevenLabs/OpenAI/Edge-TTS) + musique licenciée, pour un MP4 avec voix et musique incrustées. Ces binaires sont trop lourds pour les fonctions serverless Vercel, d'où un worker dédié (Render/Railway/Fly) plus tard.
 
 ## Roadmap MVP → V1
 - [x] Landing, Dashboard, Studio, Bibliothèque
 - [x] Moteur de génération (script + storyboard par style, extraction nom depuis URL)
 - [x] Analyse réelle d'URL côté serveur : titre, description, bénéfices et images du site utilisés dans le script et le montage (avec aperçu + choix d'utiliser les images)
 - [x] Voix off réelle via Web Speech API (aperçu + lecture dans le lecteur)
-- [ ] Export MP4 réel (FFmpeg / Remotion sur worker)
+- [x] Export MP4 HD réel dans le navigateur (canvas + WebCodecs H.264 + mp4-muxer) — muet pour l'instant
+- [x] Templates vidéo brandés (titre géant, carte visuelle, barres par scène, CTA final) — plus de fond noir/emoji seul
+- [x] Capture d'écran auto du site (Microlink) en secours quand aucune image n'est trouvée + proxy d'images same-origin
+- [x] Upload multi-captures (jusqu'à 6 images) utilisées en priorité dans les scènes
+- [ ] MP4 avec voix off + musique incrustées (worker Playwright/FFmpeg/Remotion + TTS)
 - [ ] Génération vidéo IA via APIs (Runway / Kling / Veo)
 - [ ] Auth + base de données (Supabase)
 - [ ] Paiement Stripe (abonnement + crédits)

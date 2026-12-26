@@ -2,7 +2,7 @@ import type { AdStyle } from "./types";
 
 export const STYLE_META: Record<AdStyle, { label: string; desc: string; emoji: string; badge: string; gradient: string }> = {
   ugc: { label: "UGC Produit", desc: "Faux avis client face caméra, ultra authentique, parfait TikTok / Reels", emoji: "🤳", badge: "Top conversion", gradient: "from-violet-600 to-fuchsia-500" },
-  premium: { label: "Pub Premium", desc: "Style pub TV / Apple : plans cinématiques, voix pro, rendu haut de gamme", emoji: "🎬", badge: "Qualité 4K", gradient: "from-zinc-900 to-violet-900" },
+  premium: { label: "Pub Premium", desc: "Style pub TV / Apple : plans cinématiques, voix pro, rendu haut de gamme", emoji: "🎬", badge: "Qualité HD", gradient: "from-zinc-900 to-violet-900" },
   "avant-apres": { label: "Avant / Après", desc: "Problème → solution → transformation visible en 3 secondes", emoji: "✨", badge: "Viral", gradient: "from-emerald-500 to-teal-600" },
   saas: { label: "Promo SaaS", desc: "Démo produit, bénéfices, interface, appel à l'action essai gratuit", emoji: "🚀", badge: "Pour SaaS", gradient: "from-blue-600 to-cyan-500" },
   temoignage: { label: "Témoignage", desc: "Client satisfait qui raconte son expérience et recommande", emoji: "💬", badge: "Confiance", gradient: "from-amber-500 to-orange-600" },
