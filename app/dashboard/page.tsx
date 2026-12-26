@@ -63,7 +63,7 @@ export default function Dashboard() {
             {projects.slice(0, 6).map((p) => (
               <Link key={p.id} href="/bibliotheque" className="rounded-3xl overflow-hidden border border-white/10 bg-panel hover:border-violet-500/50 transition">
                 <div className={`h-36 bg-gradient-to-br ${STYLE_META[p.style].gradient} grid place-items-center relative`}>
-                  {p.imageUrl ? <img src={p.imageUrl} className="absolute inset-0 w-full h-full object-cover" alt="" /> : <span className="text-5xl">🎬</span>}
+                  {p.imageUrl || p.scenes?.[0]?.imageUrl ? <img src={p.imageUrl || p.scenes[0].imageUrl} referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full object-cover" alt="" /> : <span className="text-5xl">🎬</span>}
                   <span className="absolute top-3 left-3 text-[10px] font-bold bg-black/60 px-2 py-1 rounded-full">{STYLE_META[p.style].label}</span>
                   <span className="absolute top-3 right-3 text-[10px] font-bold bg-[#C6FF3E] text-black px-2 py-1 rounded-full">{p.format}</span>
                 </div>

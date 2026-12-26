@@ -3,10 +3,10 @@ import { Suspense, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import VideoPlayer from "@/components/VideoPlayer";
-import { Link2, Upload, Rocket, Type, Wand2, Mic, Music, Captions, Smartphone, Monitor, Square, Check, Loader2, Download, RefreshCw, Save, Sparkles, X, Image as ImageIcon, Film } from "lucide-react";
+import { Link2, Upload, Rocket, Type, Wand2, Mic, Music, Captions, Smartphone, Monitor, Square, Check, Loader2, Download, RefreshCw, Save, Sparkles, X, Image as ImageIcon, Film, Search, Globe } from "lucide-react";
 import { STYLE_META, VOICES, MUSICS } from "@/lib/templates";
 import { generateProject, GENERATION_STEPS } from "@/lib/engine";
-import type { AdStyle, Format, Project, StudioConfig, VoiceId, MusicId } from "@/lib/types";
+import type { AdStyle, Format, Project, SiteAnalysis, StudioConfig, VoiceId, MusicId } from "@/lib/types";
 
 function StudioInner() {
   const params = useSearchParams();
@@ -29,6 +29,12 @@ function StudioInner() {
   const [genStep, setGenStep] = useState(0);
   const [result, setResult] = useState<{ name: string; scenes: Project["scenes"]; script: string } | null>(null);
   const [saved, setSaved] = useState(false);
+  const [siteUrl, setSiteUrl] = useState("");
+  const [analysis, setAnalysis] = useState<SiteAnalysis | null>(null);
+  const [analyzedFor, setAnalyzedFor] = useState("");
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analysisError, setAnalysisError] = useState("");
+  const [useSiteImages, setUseSiteImages] = useState(true);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const set = <K extends keyof StudioConfig>(k: K, v: StudioConfig[K]) => setCfg((c) => ({ ...c, [k]: v }));
@@ -42,9 +48,74 @@ function StudioInner() {
     set("sourceValue", f.name);
   };
 
-  const generate = () => {
-    setStep(1); setGenStep(0); setSaved(false);
-    const res = generateProject(cfg);
+  const looksLikeUrl = (v: string) => {
+    const t = v.trim();
+    return !!t && !/\s/.test(t) && (/^https?:\/\//i.test(t) || /^[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(t));
+  };
+
+  const siteTarget = () =>
+    cfg.sourceType === "url"
+      ? cfg.sourceValue.trim()
+      : cfg.sourceType === "saas"
+        ? siteUrl.trim() || (looksLikeUrl(cfg.sourceValue) ? cfg.sourceValue.trim() : "")
+        : "";
+
+  const runAnalysis = async (raw: string): Promise<SiteAnalysis | null> => {
+    setAnalyzing(true);
+    setAnalysisError("");
+    try {
+      const res = await fetch("/api/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: raw }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok || !data.analysis) {
+        throw new Error(data?.error || "Analyse impossible pour le moment. Décris ton produit et uploade tes images : AdReel utilisera ça à la place.");
+      }
+      setAnalysis(data.analysis as SiteAnalysis);
+      setAnalyzedFor(raw.trim());
+      return data.analysis as SiteAnalysis;
+    } catch (e) {
+      setAnalysis(null);
+      setAnalyzedFor("");
+      setAnalysisError(e instanceof Error ? e.message : "Analyse impossible pour le moment.");
+      return null;
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const textAnalysis = (): SiteAnalysis | null => {
+    if (cfg.sourceType !== "saas" && cfg.sourceType !== "texte") return null;
+    const v = cfg.sourceValue.trim();
+    if (!v || looksLikeUrl(v)) return null;
+    return {
+      url: "",
+      requestedUrl: "",
+      title: v.split("\n")[0],
+      siteName: "",
+      description: v,
+      ogImage: "",
+      headings: [],
+      images: [],
+      textPreview: v,
+      analyzedAt: new Date().toISOString(),
+    };
+  };
+
+  const generate = async () => {
+    setSaved(false);
+    let effective: SiteAnalysis | null = null;
+    const target = siteTarget();
+    if (target) {
+      effective = analysis && analyzedFor === target ? analysis : await runAnalysis(target);
+    } else {
+      effective = textAnalysis();
+      if (effective) setAnalysis(effective);
+    }
+    setStep(1); setGenStep(0);
+    const res = generateProject({ ...cfg, useSiteImages }, effective);
     setResult(res);
     let i = 0;
     const iv = setInterval(() => {
@@ -76,6 +147,8 @@ function StudioInner() {
       language: cfg.language,
       scenes: result.scenes,
       script: result.script,
+      sourceUrl: cfg.sourceType === "url" ? cfg.sourceValue : siteUrl.trim() || undefined,
+      analysis: analysis && analyzedFor === siteTarget() ? analysis : undefined,
       createdAt: new Date().toISOString(),
       status: "pret",
     };
@@ -100,6 +173,35 @@ function StudioInner() {
     { id: "saas" as const, label: "Mon SaaS", icon: Rocket, hint: "Décris ton SaaS, on fait la pub" },
     { id: "texte" as const, label: "Description", icon: Type, hint: "Nom + description libre" },
   ];
+
+  const analysisCard =
+    analysis && analyzedFor === siteTarget() && siteTarget() ? (
+      <div className="mt-4 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4">
+        <p className="text-sm font-bold text-emerald-300 flex items-center gap-2"><Globe className="w-4 h-4" /> Site analysé : {analysis.siteName || analysis.title || analysis.url}</p>
+        {analysis.description && <p className="text-xs text-zinc-300 mt-1.5 leading-relaxed line-clamp-3">{analysis.description}</p>}
+        {analysis.headings.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 mt-2.5">
+            {analysis.headings.slice(0, 4).map((h) => (
+              <span key={h} className="text-[11px] bg-black/40 border border-white/10 px-2 py-1 rounded-full text-zinc-300">{h}</span>
+            ))}
+          </div>
+        )}
+        {analysis.images.length > 0 && (
+          <>
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mt-3">
+              {analysis.images.slice(0, 6).map((src) => (
+                <img key={src} src={src} alt="" referrerPolicy="no-referrer" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} className="w-full h-16 object-cover rounded-xl border border-white/10 bg-black/40" />
+              ))}
+            </div>
+            <label className="flex items-center gap-2.5 mt-3 text-sm cursor-pointer">
+              <input type="checkbox" checked={useSiteImages} onChange={(e) => setUseSiteImages(e.target.checked)} className="accent-[#C6FF3E] w-4 h-4" />
+              Utiliser ces {analysis.images.length} image{analysis.images.length > 1 ? "s" : ""} de ton site dans le montage
+            </label>
+          </>
+        )}
+        <p className="text-[11px] text-zinc-500 mt-2 truncate">Source : {analysis.url}</p>
+      </div>
+    ) : null;
 
   return (
     <div className="min-h-screen flex bg-[#07070B]">
@@ -136,11 +238,16 @@ function StudioInner() {
 
                 {cfg.sourceType === "url" && (
                   <div className="mt-4">
-                    <div className="flex items-center gap-2 glass rounded-2xl px-4">
-                      <Link2 className="w-4 h-4 text-zinc-500 shrink-0" />
-                      <input value={cfg.sourceValue} onChange={(e) => set("sourceValue", e.target.value)} placeholder="https://ton-produit.com/produit" className="w-full bg-transparent py-3.5 text-sm border-0" />
+                    <div className="flex items-stretch gap-2">
+                      <div className="flex items-center gap-2 glass rounded-2xl px-4 flex-1 min-w-0">
+                        <Link2 className="w-4 h-4 text-zinc-500 shrink-0" />
+                        <input value={cfg.sourceValue} onChange={(e) => set("sourceValue", e.target.value)} placeholder="https://ton-produit.com/produit" className="w-full bg-transparent py-3.5 text-sm border-0" />
+                      </div>
+                      <button onClick={() => void runAnalysis(cfg.sourceValue)} disabled={analyzing || !cfg.sourceValue.trim()} className="shrink-0 flex items-center gap-1.5 bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white text-sm font-bold px-4 rounded-2xl transition">
+                        {analyzing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />} Analyser
+                      </button>
                     </div>
-                    <p className="text-xs text-zinc-500 mt-2">{sourceTabs[0].hint}</p>
+                    <p className="text-xs text-zinc-500 mt-2">{sourceTabs[0].hint} — AdReel visite la page et récupère le titre, la description et les images du produit.</p>
                   </div>
                 )}
                 {cfg.sourceType === "upload" && (
@@ -156,14 +263,29 @@ function StudioInner() {
                   </div>
                 )}
                 {cfg.sourceType === "saas" && (
-                  <div className="mt-4">
-                    <textarea value={cfg.sourceValue} onChange={(e) => set("sourceValue", e.target.value)} rows={4} placeholder={"Ex: AdReel — SaaS qui crée des vidéos publicitaires IA en 60 secondes pour les e-commerçants. Essai gratuit, sans carte bancaire."} className="w-full glass rounded-2xl p-4 text-sm border border-white/10 resize-none" />
-                    <p className="text-xs text-zinc-500 mt-2">Nom du SaaS + bénéfice principal + offre. L'IA écrit la pub complète.</p>
+                  <div className="mt-4 space-y-3">
+                    <div className="flex items-stretch gap-2">
+                      <div className="flex items-center gap-2 glass rounded-2xl px-4 flex-1 min-w-0">
+                        <Globe className="w-4 h-4 text-zinc-500 shrink-0" />
+                        <input value={siteUrl} onChange={(e) => setSiteUrl(e.target.value)} placeholder="https://ton-saas.com (page d'accueil)" className="w-full bg-transparent py-3.5 text-sm border-0" />
+                      </div>
+                      <button onClick={() => void runAnalysis(siteUrl)} disabled={analyzing || !siteUrl.trim()} className="shrink-0 flex items-center gap-1.5 bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white text-sm font-bold px-4 rounded-2xl transition">
+                        {analyzing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />} Analyser
+                      </button>
+                    </div>
+                    <textarea value={cfg.sourceValue} onChange={(e) => set("sourceValue", e.target.value)} rows={3} placeholder={"En complément (optionnel) : décris ton SaaS — Ex: AdReel — SaaS qui crée des vidéos publicitaires IA en 60 secondes. Essai gratuit."} className="w-full glass rounded-2xl p-4 text-sm border border-white/10 resize-none" />
+                    <p className="text-xs text-zinc-500 mt-2">Colle l'URL de ton SaaS : AdReel lit ton vrai titre, ta description et tes captures/images, puis écrit la pub avec. La description manuelle sert de complément ou de secours.</p>
                   </div>
                 )}
                 {cfg.sourceType === "texte" && (
                   <div className="mt-4">
                     <textarea value={cfg.sourceValue} onChange={(e) => set("sourceValue", e.target.value)} rows={3} placeholder="Ex: Sérum Vitamine C — éclat en 7 jours, peau douce, 100% naturel" className="w-full glass rounded-2xl p-4 text-sm border border-white/10 resize-none" />
+                  </div>
+                )}
+                {analysisCard}
+                {analysisError && (
+                  <div className="mt-4 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-200 leading-relaxed">
+                    ⚠️ {analysisError}
                   </div>
                 )}
               </section>
@@ -251,8 +373,8 @@ function StudioInner() {
                 </label>
               </section>
 
-              <button onClick={generate} disabled={!cfg.sourceValue.trim() && !cfg.imageUrl} className="w-full bg-[#C6FF3E] text-black font-bold text-base py-4 rounded-2xl flex items-center justify-center gap-2 hover:bg-white transition disabled:opacity-40 disabled:cursor-not-allowed">
-                <Wand2 className="w-5 h-5" /> Générer ma vidéo IA
+              <button onClick={() => void generate()} disabled={analyzing || (!cfg.sourceValue.trim() && !siteUrl.trim() && !cfg.imageUrl)} className="w-full bg-[#C6FF3E] text-black font-bold text-base py-4 rounded-2xl flex items-center justify-center gap-2 hover:bg-white transition disabled:opacity-40 disabled:cursor-not-allowed">
+                {analyzing ? <Loader2 className="w-5 h-5 animate-spin" /> : <Wand2 className="w-5 h-5" />} {analyzing ? "Analyse de ton site…" : "Générer ma vidéo IA"}
               </button>
               <p className="text-[11px] text-zinc-500 text-center">Gratuit pendant la bêta • Sans watermark • Export 4K</p>
             </div>
@@ -298,6 +420,16 @@ function StudioInner() {
             </div>
 
             <div className="space-y-4">
+              {analysis?.url && (
+                <div className="rounded-3xl border border-emerald-500/40 bg-emerald-500/10 p-5">
+                  <p className="text-sm font-bold text-emerald-300 flex items-center gap-2"><Globe className="w-4 h-4" /> Contenu réel utilisé depuis ton site</p>
+                  <p className="text-xs text-zinc-300 mt-1.5 leading-relaxed"><span className="font-semibold text-white">{analysis.siteName || analysis.title}</span>{analysis.description ? ` — ${analysis.description}` : ""}</p>
+                  <p className="text-[11px] text-zinc-500 mt-2">Images du site utilisées dans le montage : {result.scenes.filter((s) => s.imageUrl).length} scène{result.scenes.filter((s) => s.imageUrl).length > 1 ? "s" : ""} sur {result.scenes.length}</p>
+                </div>
+              )}
+              {analysisError && (
+                <div className="rounded-3xl border border-amber-500/40 bg-amber-500/10 p-5 text-xs text-amber-200 leading-relaxed">⚠️ {analysisError}</div>
+              )}
               <div className="glass rounded-3xl p-5">
                 <p className="text-xs font-bold tracking-widest text-zinc-500">SCRIPT GÉNÉRÉ PAR L'IA</p>
                 <pre className="whitespace-pre-wrap text-sm text-zinc-300 mt-3 leading-relaxed font-sans">{result.script}</pre>

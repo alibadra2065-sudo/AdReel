@@ -78,7 +78,7 @@ export default function Bibliotheque() {
                 {filtered.map((p) => (
                   <div key={p.id} onClick={() => setSelected(p)} className={`rounded-2xl border p-3 flex gap-3 cursor-pointer transition ${selected?.id === p.id ? "border-violet-500 bg-violet-500/10" : "border-white/10 bg-panel hover:border-white/25"}`}>
                     <div className={`w-16 h-20 rounded-xl bg-gradient-to-br ${STYLE_META[p.style].gradient} grid place-items-center shrink-0 overflow-hidden relative`}>
-                      {p.imageUrl ? <img src={p.imageUrl} className="absolute inset-0 w-full h-full object-cover" alt="" /> : <span className="text-2xl">🎬</span>}
+                      {p.imageUrl || p.scenes?.[0]?.imageUrl ? <img src={p.imageUrl || p.scenes[0].imageUrl} referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full object-cover" alt="" /> : <span className="text-2xl">🎬</span>}
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold text-sm truncate">{p.name}</p>
