@@ -24,6 +24,7 @@ export interface SiteAnalysis {
   ogImage: string;
   headings: string[];
   images: string[];
+  screenshotUrl?: string;
   textPreview: string;
   analyzedAt: string;
 }
@@ -34,6 +35,7 @@ export interface Project {
   sourceType: "url" | "upload" | "saas" | "texte";
   sourceValue: string;
   imageUrl?: string;
+  images?: string[];
   style: AdStyle;
   format: Format;
   voice: VoiceId;
@@ -56,6 +58,7 @@ export interface StudioConfig {
   sourceType: "url" | "upload" | "saas" | "texte";
   sourceValue: string;
   imageUrl?: string;
+  images?: string[];
   style: AdStyle;
   format: Format;
   voice: VoiceId;

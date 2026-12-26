@@ -298,6 +298,21 @@ function jsImages(js: string, base: string): string[] {
   return out;
 }
 
+/** Screenshot of the rendered page via Microlink (free tier, no key). Returns "" on any failure. */
+async function fetchScreenshot(pageUrl: string): Promise<string> {
+  try {
+    const api = `https://api.microlink.io?url=${encodeURIComponent(pageUrl)}&screenshot=true&waitForTimeout=2000`;
+    const txt = await fetchText(api, 15000);
+    if (!txt) return "";
+    const json = JSON.parse(txt);
+    const shot = json?.data?.screenshot?.url;
+    if (typeof shot === "string" && /^https:\/\//i.test(shot)) return shot.split("#")[0];
+    return "";
+  } catch {
+    return "";
+  }
+}
+
 export async function analyzeSite(rawUrl: string): Promise<SiteAnalysis> {
   const requested = normalizeUrl(rawUrl);
 
@@ -354,6 +369,7 @@ export async function analyzeSite(rawUrl: string): Promise<SiteAnalysis> {
   let headings = extractHeadings(html);
   let bodyText = extractText(html);
   let images = extractImages(html, finalUrl, ogImage);
+  let screenshotUrl = "";
   let description = metaDesc || firstSentences(bodyText) || headings[0] || "";
 
   // SPA fallback: raw HTML contains little/no rendered text → read the JS bundles
@@ -384,6 +400,16 @@ export async function analyzeSite(rawUrl: string): Promise<SiteAnalysis> {
     if (!description) description = firstSentences(bodyText) || headings[0] || "";
   }
 
+  // Screenshot fallback: many SaaS landing pages have no <img> product shots
+  // (UI built with CSS). Capture the rendered page so scenes get a real visual.
+  if (images.length === 0) {
+    screenshotUrl = await fetchScreenshot(finalUrl);
+    if (screenshotUrl) images = [screenshotUrl];
+  } else if (images.length === 1) {
+    screenshotUrl = await fetchScreenshot(finalUrl);
+    if (screenshotUrl && screenshotUrl !== images[0]) images = [images[0], screenshotUrl];
+  }
+
   return {
     url: finalUrl,
     requestedUrl: requested.href,
@@ -393,6 +419,7 @@ export async function analyzeSite(rawUrl: string): Promise<SiteAnalysis> {
     ogImage,
     headings,
     images,
+    screenshotUrl: screenshotUrl || undefined,
     textPreview: bodyText.slice(0, 800),
     analyzedAt: new Date().toISOString(),
   };
