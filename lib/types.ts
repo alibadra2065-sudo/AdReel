@@ -12,6 +12,17 @@ export interface Scene {
   visual: string; // emoji / label for visual
   gradient: string;
   imageUrl?: string; // real product/site image assigned to this scene
+  videoUrl?: string; // stock B-roll video (Pexels) for preview playback
+}
+
+export interface StockClip {
+  id: number;
+  videoUrl: string;
+  poster: string;
+  duration: number;
+  photographer: string;
+  width: number;
+  height: number;
 }
 
 /** Real content fetched from a product / SaaS URL by /api/analyze */
@@ -49,6 +60,7 @@ export interface Project {
   script: string;
   sourceUrl?: string;
   analysis?: SiteAnalysis | null;
+  aiProvider?: string;
   createdAt: string;
   status: "pret" | "generation";
   views?: number;
@@ -70,4 +82,5 @@ export interface StudioConfig {
   language: string;
   subtitles: boolean;
   useSiteImages?: boolean;
+  stockVideos?: StockClip[];
 }

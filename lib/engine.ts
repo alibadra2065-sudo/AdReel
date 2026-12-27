@@ -64,11 +64,19 @@ function extractName(cfg: StudioConfig, analysis?: SiteAnalysis | null): string 
   return cleanSegment(v.split("\n")[0]) || v.split("\n")[0].slice(0, 50) || "Mon Produit";
 }
 
+export interface AiScriptOverride {
+  name?: string;
+  scenes: { title: string; text: string; caption: string }[];
+  provider: string;
+}
+
 export function generateProject(
   cfg: StudioConfig,
-  analysis?: SiteAnalysis | null
+  analysis?: SiteAnalysis | null,
+  aiScript?: AiScriptOverride | null
 ): { name: string; scenes: Scene[]; script: string } {
-  const name = extractName(cfg, analysis);
+  const aiName = aiScript?.name ? truncateWords(aiScript.name, 48) : "";
+  const name = aiName || extractName(cfg, analysis);
   const cta = cfg.cta || "Découvrir maintenant";
   const total = cfg.duration;
   const per = Math.max(3, Math.round(total / 4));
@@ -132,18 +140,36 @@ export function generateProject(
     : cfg.imageUrl && /^data:image\//i.test(cfg.imageUrl)
       ? [cfg.imageUrl]
       : [];
-  const imgs = uploadedImgs.length
-    ? [...uploadedImgs, ...siteImgs.filter((u) => !uploadedImgs.includes(u))]
-    : siteImgs;
-  const scenes: Scene[] = base.map((s, i) => ({
-    ...s,
-    imageUrl: imgs.length ? imgs[i % imgs.length] : undefined,
-  }));
+  const stock = cfg.stockVideos || [];
+  const scenes: Scene[] = base.map((s, i) => {
+    const ai = aiScript?.scenes?.[i];
+    const withText: Scene = ai
+      ? { ...s, title: ai.title || s.title, text: ai.text || s.text, caption: ai.caption || s.caption }
+      : s;
+    // Priority: user's uploaded captures > stock video (poster+video) > site images
+    if (uploadedImgs.length) {
+      return { ...withText, imageUrl: uploadedImgs[i % uploadedImgs.length] };
+    }
+    if (stock.length) {
+      const clip = stock[i % stock.length];
+      return { ...withText, imageUrl: clip.poster || undefined, videoUrl: clip.videoUrl || undefined };
+    }
+    return { ...withText, imageUrl: siteImgs.length ? siteImgs[i % siteImgs.length] : undefined };
+  });
 
-  const header = analysis
-    ? `Source analysée : ${analysis.url}\nProduit / SaaS : ${name}${analysis.title ? `\nTitre réel de la page : ${analysis.title}` : ""}${descSentence ? `\nDescription réelle : ${descSentence}` : ""}\nImages utilisées dans le montage : ${imgs.length} (${uploadedImgs.length} uploadée${uploadedImgs.length > 1 ? "s" : ""}, ${siteImgs.length} du site)\n\n`
-    : "";
-  const script = header + scenes.map((s, i) => `[Scène ${i + 1} — ${s.title}]${s.imageUrl ? " (image du site)" : ""}\n${s.text}`).join("\n\n");
+  const visuelsCount = scenes.filter((s) => s.imageUrl || s.videoUrl).length;
+  const sourceHeader = analysis
+    ? `Source analysée : ${analysis.url}\nProduit / SaaS : ${name}${analysis.title ? `\nTitre réel de la page : ${analysis.title}` : ""}${descSentence ? `\nDescription réelle : ${descSentence}` : ""}\n`
+    : `Produit / SaaS : ${name}\n`;
+  const header =
+    sourceHeader +
+    `${aiScript ? `Script : généré par ${aiScript.provider} à partir du contenu réel ci-dessus\n` : ""}` +
+    `Visuels utilisés dans le montage : ${visuelsCount}/${scenes.length} scènes (${uploadedImgs.length} capture${uploadedImgs.length > 1 ? "s" : ""} uploadée${uploadedImgs.length > 1 ? "s" : ""}, ${stock.length} vidéo${stock.length > 1 ? "s" : ""} stock Pexels, ${siteImgs.length} image${siteImgs.length > 1 ? "s" : ""} du site)\n\n`;
+  const script =
+    header +
+    scenes
+      .map((s, i) => `[Scène ${i + 1} — ${s.title}]${s.videoUrl ? " (vidéo stock Pexels)" : s.imageUrl ? " (image)" : ""}\n${s.text}`)
+      .join("\n\n");
   return { name, scenes, script };
 }
 

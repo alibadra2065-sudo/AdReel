@@ -105,7 +105,18 @@ export default function VideoPlayer({ scenes, format, voiceOn, voiceId, musicOn,
             {/* Decorative glows */}
             <div className="absolute -top-16 -right-16 w-52 h-52 rounded-full bg-white/20 blur-2xl" />
             <div className="absolute -bottom-20 -left-16 w-64 h-64 rounded-full bg-black/25 blur-2xl" />
-            {scene.imageUrl || imageUrl ? (
+            {scene.videoUrl ? (
+              <video
+                key={scene.videoUrl}
+                src={scene.videoUrl}
+                poster={scene.imageUrl || imageUrl}
+                autoPlay
+                muted
+                loop
+                playsInline
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+            ) : scene.imageUrl || imageUrl ? (
               <img
                 src={scene.imageUrl || imageUrl}
                 alt={productName}
@@ -127,7 +138,7 @@ export default function VideoPlayer({ scenes, format, voiceOn, voiceId, musicOn,
               </h3>
               <div className="flex-1" />
               {/* Designed visual card when there is no photo/screenshot */}
-              {!scene.imageUrl && !imageUrl && (
+              {!scene.videoUrl && !scene.imageUrl && !imageUrl && (
                 <div className="mx-auto w-full max-w-[88%] rounded-3xl bg-black/35 backdrop-blur-md border border-white/25 p-5 text-center shadow-2xl">
                   <div className="w-16 h-16 mx-auto rounded-2xl bg-white/15 border border-white/25 grid place-items-center text-4xl animate-floaty">{scene.visual.split(" ")[0]}</div>
                   <p className="font-display font-bold text-lg mt-3">{scene.title}</p>
