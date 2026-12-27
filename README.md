@@ -34,6 +34,7 @@ Next.js 14 (App Router) + TypeScript + Tailwind CSS + lucide-react + mp4-muxer
 
 ### Pack 0 € (clés gratuites de l'utilisateur)
 Dans le Studio, panneau « Mes clés gratuites » : l'utilisateur colle **ses propres clés** (stockées uniquement dans son navigateur, jamais dans le code).
+📘 **Guide visuel pas à pas pour débutants** (où cliquer, de la création des comptes jusqu'à coller les clés dans AdReel) : [docs/guide-cles-gratuites.md](docs/guide-cles-gratuites.md)
 - **Gemini (Google AI Studio, palier gratuit)** : écrit un vrai script IA à partir du contenu réel analysé du site (4 scènes en JSON, faits uniquement issus de la page). Sans clé ou en cas d'erreur/quota, repli honnête sur les modèles pré-écrits intégrés. Guide de création intégré dans l'app.
 - **Pexels (clé gratuite)** : vraies séquences vidéo stock (B-roll) utilisées dans les scènes en aperçu ; l'affiche sert dans l'export MP4 canvas. Crédit vidéaste affiché. Sans clé, pas de stock.
 - Aucune génération vidéo IA type Runway/Kling n'est connectée : ces APIs sont payantes à la seconde. Le rendu « pro sans budget » repose sur templates animés + captures réelles + stock libre.
