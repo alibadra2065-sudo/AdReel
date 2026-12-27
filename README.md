@@ -32,6 +32,12 @@ Next.js 14 (App Router) + TypeScript + Tailwind CSS + lucide-react + mp4-muxer
 - **Upload multi-captures** : jusqu'à 6 captures de l'app/produit, redimensionnées automatiquement, utilisées en priorité dans les scènes.
 - **Prochaine étape (worker séparé)** : Chromium headless (Playwright) + FFmpeg/Remotion + TTS audio (ElevenLabs/OpenAI/Edge-TTS) + musique licenciée, pour un MP4 avec voix et musique incrustées. Ces binaires sont trop lourds pour les fonctions serverless Vercel, d'où un worker dédié (Render/Railway/Fly) plus tard.
 
+### Pack 0 € (clés gratuites de l'utilisateur)
+Dans le Studio, panneau « Mes clés gratuites » : l'utilisateur colle **ses propres clés** (stockées uniquement dans son navigateur, jamais dans le code).
+- **Gemini (Google AI Studio, palier gratuit)** : écrit un vrai script IA à partir du contenu réel analysé du site (4 scènes en JSON, faits uniquement issus de la page). Sans clé ou en cas d'erreur/quota, repli honnête sur les modèles pré-écrits intégrés. Guide de création intégré dans l'app.
+- **Pexels (clé gratuite)** : vraies séquences vidéo stock (B-roll) utilisées dans les scènes en aperçu ; l'affiche sert dans l'export MP4 canvas. Crédit vidéaste affiché. Sans clé, pas de stock.
+- Aucune génération vidéo IA type Runway/Kling n'est connectée : ces APIs sont payantes à la seconde. Le rendu « pro sans budget » repose sur templates animés + captures réelles + stock libre.
+
 ## Roadmap MVP → V1
 - [x] Landing, Dashboard, Studio, Bibliothèque
 - [x] Moteur de génération (script + storyboard par style, extraction nom depuis URL)
@@ -41,6 +47,7 @@ Next.js 14 (App Router) + TypeScript + Tailwind CSS + lucide-react + mp4-muxer
 - [x] Templates vidéo brandés (titre géant, carte visuelle, barres par scène, CTA final) — plus de fond noir/emoji seul
 - [x] Capture d'écran auto du site (Microlink) en secours quand aucune image n'est trouvée + proxy d'images same-origin
 - [x] Upload multi-captures (jusqu'à 6 images) utilisées en priorité dans les scènes
+- [x] Pack 0 € : clés gratuites utilisateur (Gemini AI Studio + Pexels) stockées en local — script IA réel + B-roll stock vidéo, avec repli intégré sans clé
 - [ ] MP4 avec voix off + musique incrustées (worker Playwright/FFmpeg/Remotion + TTS)
 - [ ] Génération vidéo IA via APIs (Runway / Kling / Veo)
 - [ ] Auth + base de données (Supabase)

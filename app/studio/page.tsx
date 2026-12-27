@@ -1,13 +1,17 @@
 "use client";
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import VideoPlayer from "@/components/VideoPlayer";
 import ExportMp4Button from "@/components/ExportMp4Button";
+import UserKeysPanel from "@/components/UserKeysPanel";
+import { loadUserKeys, saveUserKeys, type UserKeys } from "@/lib/userKeys";
+import { generateScriptWithGemini } from "@/lib/geminiScript";
+import { searchPexelsVideos, deriveStockQuery } from "@/lib/pexels";
 import { Link2, Upload, Rocket, Type, Wand2, Mic, Music, Captions, Smartphone, Monitor, Square, Check, Loader2, Download, RefreshCw, Save, Sparkles, X, Image as ImageIcon, Film, Search, Globe } from "lucide-react";
 import { STYLE_META, VOICES, MUSICS } from "@/lib/templates";
 import { generateProject, GENERATION_STEPS } from "@/lib/engine";
-import type { AdStyle, Format, Project, SiteAnalysis, StudioConfig, VoiceId, MusicId } from "@/lib/types";
+import type { AdStyle, Format, Project, SiteAnalysis, StockClip, StudioConfig, VoiceId, MusicId } from "@/lib/types";
 
 function StudioInner() {
   const params = useSearchParams();
@@ -36,7 +40,18 @@ function StudioInner() {
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState("");
   const [useSiteImages, setUseSiteImages] = useState(true);
+  const [userKeys, setUserKeys] = useState<UserKeys>({});
+  const [aiProvider, setAiProvider] = useState("");
+  const [scriptError, setScriptError] = useState("");
+  const [stockClips, setStockClips] = useState<StockClip[]>([]);
+  const [stockQuery, setStockQuery] = useState("");
+  const [stockBusy, setStockBusy] = useState(false);
+  const [stockError, setStockError] = useState("");
+  const [chosenStockId, setChosenStockId] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { setUserKeys(loadUserKeys()); }, []);
+  const persistKeys = (next: UserKeys) => { setUserKeys(next); saveUserKeys(next); };
 
   const set = <K extends keyof StudioConfig>(k: K, v: StudioConfig[K]) => setCfg((c) => ({ ...c, [k]: v }));
 
@@ -146,8 +161,44 @@ function StudioInner() {
     };
   };
 
+  const orientationForFormat = (): "portrait" | "landscape" | "square" =>
+    cfg.format === "16:9" ? "landscape" : cfg.format === "1:1" ? "square" : "portrait";
+
+  const derivedQuery = (effective?: SiteAnalysis | null) =>
+    deriveStockQuery({
+      productName: effective?.siteName || effective?.title || cfg.sourceValue.split("\n")[0].slice(0, 40),
+      style: cfg.style,
+      headings: effective?.headings,
+    });
+
+  const runStockSearch = async (presetQuery?: string): Promise<StockClip[]> => {
+    const key = userKeys.pexels;
+    if (!key) {
+      setStockError("Ajoute d'abord ta clé Pexels gratuite dans « Mes clés gratuites ».");
+      return [];
+    }
+    const q = (presetQuery ?? stockQuery).trim() || derivedQuery(analysis);
+    if (presetQuery) setStockQuery(presetQuery);
+    setStockBusy(true);
+    setStockError("");
+    try {
+      const clips = await searchPexelsVideos({ apiKey: key, query: q, orientation: orientationForFormat(), perPage: 6 });
+      setStockClips(clips);
+      setChosenStockId(clips[0]?.id ?? null);
+      if (!clips.length) setStockError("Aucun clip trouvé pour cette recherche. Essaie d'autres mots-clés (en anglais si possible).");
+      return clips;
+    } catch (e) {
+      setStockError(e instanceof Error ? e.message : "Recherche Pexels impossible.");
+      return [];
+    } finally {
+      setStockBusy(false);
+    }
+  };
+
   const generate = async () => {
     setSaved(false);
+    setAiProvider("");
+    setScriptError("");
     let effective: SiteAnalysis | null = null;
     const target = siteTarget();
     if (target) {
@@ -156,18 +207,73 @@ function StudioInner() {
       effective = textAnalysis();
       if (effective) setAnalysis(effective);
     }
-    setStep(1); setGenStep(0);
-    const res = generateProject({ ...cfg, useSiteImages }, effective);
-    setResult(res);
-    let i = 0;
-    const iv = setInterval(() => {
-      i++;
-      setGenStep(i);
-      if (i >= GENERATION_STEPS.length) {
-        clearInterval(iv);
-        setTimeout(() => setStep(2), 400);
+
+    // --- Pack 0 € : stock Pexels (si clé) puis script Gemini (si clé), sinon modèles intégrés ---
+    setAnalyzing(true);
+    let stockForGen: StockClip[] = [];
+    try {
+      const chosen = stockClips.find((c) => c.id === chosenStockId);
+      if (!cfg.images?.length) {
+        if (chosen) stockForGen = [chosen];
+        else if (stockClips.length) stockForGen = stockClips.slice(0, 3);
+        else if (userKeys.pexels) {
+          const clips = await searchPexelsVideos({
+            apiKey: userKeys.pexels,
+            query: derivedQuery(effective),
+            orientation: orientationForFormat(),
+            perPage: 6,
+          }).catch((e) => {
+            setStockError(e instanceof Error ? e.message : "Recherche stock impossible.");
+            return [] as StockClip[];
+          });
+          if (clips.length) {
+            setStockClips(clips);
+            setChosenStockId(clips[0].id);
+            stockForGen = clips.slice(0, 3);
+          }
+        }
       }
-    }, 650);
+
+      const cfgEff: StudioConfig = { ...cfg, useSiteImages, stockVideos: stockForGen };
+      let res = generateProject(cfgEff, effective);
+      if (userKeys.gemini) {
+        try {
+          const ai = await generateScriptWithGemini({
+            apiKey: userKeys.gemini,
+            cfg: cfgEff,
+            analysis: effective,
+            fallbackName: res.name,
+          });
+          res = generateProject(cfgEff, effective, {
+            name: ai.name,
+            scenes: ai.scenes,
+            provider: "Gemini (ta clé gratuite)",
+          });
+          setAiProvider("Gemini (ta clé gratuite)");
+        } catch (e) {
+          setScriptError(e instanceof Error ? e.message : "Gemini indisponible, modèles pré-écrits utilisés.");
+        }
+      }
+      setAnalyzing(false);
+      setStep(1); setGenStep(0);
+      setResult(res);
+      let i = 0;
+      const iv = setInterval(() => {
+        i++;
+        setGenStep(i);
+        if (i >= GENERATION_STEPS.length) {
+          clearInterval(iv);
+          setTimeout(() => setStep(2), 400);
+        }
+      }, 650);
+    } catch (e) {
+      setAnalyzing(false);
+      setScriptError(e instanceof Error ? e.message : "Préparation impossible, génération avec les modèles intégrés.");
+      setStep(1); setGenStep(0);
+      const res = generateProject({ ...cfg, useSiteImages }, effective);
+      setResult(res);
+      setTimeout(() => setStep(2), 1200);
+    }
   };
 
   const saveProject = () => {
@@ -192,6 +298,7 @@ function StudioInner() {
       script: result.script,
       sourceUrl: cfg.sourceType === "url" ? cfg.sourceValue : siteUrl.trim() || undefined,
       analysis: analysis && analyzedFor === siteTarget() ? analysis : undefined,
+      aiProvider: aiProvider || undefined,
       createdAt: new Date().toISOString(),
       status: "pret",
     };
@@ -216,6 +323,17 @@ function StudioInner() {
     { id: "saas" as const, label: "Mon SaaS", icon: Rocket, hint: "Décris ton SaaS, on fait la pub" },
     { id: "texte" as const, label: "Description", icon: Type, hint: "Nom + description libre" },
   ];
+
+  const stockCredits = result
+    ? Array.from(
+        new Set(
+          result.scenes
+            .filter((s) => s.videoUrl)
+            .map((s) => stockClips.find((c) => c.videoUrl === s.videoUrl)?.photographer)
+            .filter((x): x is string => !!x)
+        )
+      )
+    : [];
 
   const analysisCard =
     analysis && analyzedFor === siteTarget() && siteTarget() ? (
@@ -342,6 +460,8 @@ function StudioInner() {
                 )}
               </section>
 
+              <UserKeysPanel value={userKeys} onChange={persistKeys} />
+
               {/* Style */}
               <section className="glass rounded-3xl p-5">
                 <h2 className="font-bold">Style de la vidéo</h2>
@@ -386,8 +506,43 @@ function StudioInner() {
               </section>
             </div>
 
-            {/* Right: voice/music */}
+            {/* Right: stock + voice/music */}
             <div className="space-y-6">
+              <section className="glass rounded-3xl p-5">
+                <h2 className="font-bold flex items-center gap-2"><Film className="w-4 h-4 text-[#C6FF3E]" /> Vidéos stock gratuites</h2>
+                <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">De vraies séquences vidéo Pexels (avec ta clé gratuite) pour habiller les scènes. Sans clé : ajoute-la dans « Mes clés gratuites » à gauche.</p>
+                {userKeys.pexels ? (
+                  <>
+                    <div className="flex items-stretch gap-2 mt-3">
+                      <input value={stockQuery} onChange={(e) => setStockQuery(e.target.value)} placeholder={derivedQuery(analysis) || "Ex : boutique paiement mobile"} className="flex-1 min-w-0 glass rounded-xl px-3.5 py-2.5 text-sm border border-white/10" />
+                      <button onClick={() => void runStockSearch()} disabled={stockBusy} className="shrink-0 flex items-center gap-1.5 bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white text-sm font-bold px-3.5 rounded-xl transition">
+                        {stockBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />} Chercher
+                      </button>
+                    </div>
+                    {stockError && <p className="text-[11px] text-amber-300 mt-2 leading-relaxed">⚠️ {stockError}</p>}
+                    {stockClips.length > 0 && (
+                      <>
+                        <div className="grid grid-cols-3 gap-2 mt-3">
+                          {stockClips.map((c) => (
+                            <button key={c.id} onClick={() => setChosenStockId((prev) => (prev === c.id ? null : c.id))} className={`relative rounded-xl overflow-hidden border-2 transition ${chosenStockId === c.id ? "border-[#C6FF3E]" : "border-transparent hover:border-white/40"}`} title={`${c.photographer} / Pexels`}>
+                              <img src={c.poster} alt="" referrerPolicy="no-referrer" className="w-full h-20 object-cover" />
+                              <span className="absolute bottom-1 right-1 text-[10px] font-bold bg-black/70 px-1.5 py-0.5 rounded-full">{Math.round(c.duration)}s</span>
+                              {chosenStockId === c.id && <span className="absolute top-1 right-1 w-5 h-5 rounded-full bg-[#C6FF3E] text-black grid place-items-center"><Check className="w-3.5 h-3.5" /></span>}
+                            </button>
+                          ))}
+                        </div>
+                        <p className="text-[11px] text-zinc-500 mt-2 leading-relaxed">
+                          {chosenStockId ? "Clip choisi : il sera utilisé dans les scènes (aperçu vidéo, affiche dans l'export MP4)." : "Aucun clip choisi : les 3 premiers seront utilisés automatiquement à la génération."}
+                          {" "}Crédit : {Array.from(new Set(stockClips.map((c) => c.photographer))).slice(0, 3).join(", ")} / Pexels
+                        </p>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <p className="text-[11px] text-zinc-500 mt-3 leading-relaxed">🔑 Ajoute ta clé Pexels gratuite dans le panneau « Mes clés gratuites » (colonne de gauche) pour activer la recherche de vidéos stock.</p>
+                )}
+              </section>
+
               <section className="glass rounded-3xl p-5">
                 <div className="flex items-center justify-between">
                   <h2 className="font-bold flex items-center gap-2"><Mic className="w-4 h-4 text-[#C6FF3E]" /> Voix off IA</h2>
@@ -426,7 +581,7 @@ function StudioInner() {
               </section>
 
               <button onClick={() => void generate()} disabled={analyzing || (!cfg.sourceValue.trim() && !siteUrl.trim() && !cfg.imageUrl)} className="w-full bg-[#C6FF3E] text-black font-bold text-base py-4 rounded-2xl flex items-center justify-center gap-2 hover:bg-white transition disabled:opacity-40 disabled:cursor-not-allowed">
-                {analyzing ? <Loader2 className="w-5 h-5 animate-spin" /> : <Wand2 className="w-5 h-5" />} {analyzing ? "Analyse de ton site…" : "Générer ma vidéo IA"}
+                {analyzing ? <Loader2 className="w-5 h-5 animate-spin" /> : <Wand2 className="w-5 h-5" />} {analyzing ? "Préparation (analyse, script IA, stock)…" : "Générer ma vidéo IA"}
               </button>
               <p className="text-[11px] text-zinc-500 text-center">Gratuit pendant la bêta • Sans watermark • Export MP4 HD</p>
             </div>
@@ -482,6 +637,17 @@ function StudioInner() {
               )}
               {analysisError && (
                 <div className="rounded-3xl border border-amber-500/40 bg-amber-500/10 p-5 text-xs text-amber-200 leading-relaxed">⚠️ {analysisError}</div>
+              )}
+              {aiProvider && (
+                <div className="rounded-3xl border border-violet-500/40 bg-violet-500/10 p-5 text-xs text-violet-200 leading-relaxed">
+                  ✨ Script écrit par <b>{aiProvider}</b>, à partir du contenu réel de ton site. Relis-le dans le script ci-dessous.
+                </div>
+              )}
+              {scriptError && (
+                <div className="rounded-3xl border border-amber-500/40 bg-amber-500/10 p-5 text-xs text-amber-200 leading-relaxed">⚠️ {scriptError}</div>
+              )}
+              {stockCredits.length > 0 && (
+                <p className="text-[11px] text-zinc-500 px-1">Vidéos stock : {stockCredits.join(", ")} / Pexels</p>
               )}
               <div className="glass rounded-3xl p-5">
                 <p className="text-xs font-bold tracking-widest text-zinc-500">SCRIPT GÉNÉRÉ PAR L'IA</p>

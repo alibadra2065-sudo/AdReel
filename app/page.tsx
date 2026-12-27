@@ -19,13 +19,13 @@ export default function Home() {
         <div className="max-w-7xl mx-auto relative">
           <div className="text-center max-w-3xl mx-auto">
             <span className="inline-flex items-center gap-2 glass rounded-full px-3.5 py-1.5 text-xs font-semibold text-zinc-300">
-              <Sparkles className="w-3.5 h-3.5 text-[#C6FF3E]" /> Nouveau : génération 100% IA — voix off + musique + sous-titres
+              <Sparkles className="w-3.5 h-3.5 text-[#C6FF3E]" /> Pack 0 € : analyse du site + script IA (Gemini) + vidéos stock (Pexels)
             </span>
             <h1 className="font-display font-bold text-5xl sm:text-6xl lg:text-7xl leading-[0.95] tracking-tight mt-6">
               Crée des pubs vidéo<br /><span className="text-gradient">qui vendent.</span><br />En 60 secondes.
             </h1>
             <p className="text-zinc-400 text-lg mt-5 leading-relaxed">
-              Colle l'URL de ton produit, uploade une photo, ou décris ton SaaS. AdReel génère une vidéo publicitaire haute qualité avec voix off, musique et montage pro — prête pour TikTok, Reels et YouTube.
+              Colle l'URL de ton produit, uploade tes captures, ou décris ton SaaS. AdReel analyse ton vrai site, écrit le script, assemble tes visuels et vidéos stock, puis exporte un MP4 HD prêt pour TikTok, Reels et YouTube.
             </p>
           </div>
 
