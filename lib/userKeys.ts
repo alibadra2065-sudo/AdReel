@@ -1,6 +1,7 @@
 export interface UserKeys {
   gemini?: string;
   pexels?: string;
+  pixabay?: string;
 }
 
 const STORAGE_KEY = "adreel-user-keys";
@@ -14,6 +15,7 @@ export function loadUserKeys(): UserKeys {
     return {
       gemini: typeof parsed?.gemini === "string" ? parsed.gemini.trim() : undefined,
       pexels: typeof parsed?.pexels === "string" ? parsed.pexels.trim() : undefined,
+      pixabay: typeof parsed?.pixabay === "string" ? parsed.pixabay.trim() : undefined,
     };
   } catch {
     return {};
@@ -22,11 +24,12 @@ export function loadUserKeys(): UserKeys {
 
 export function saveUserKeys(keys: UserKeys): void {
   try {
-    const clean: UserKeys = {
-      gemini: keys.gemini?.trim() || undefined,
-      pexels: keys.pexels?.trim() || undefined,
-    };
-    if (!clean.gemini && !clean.pexels) localStorage.removeItem(STORAGE_KEY);
+  const clean: UserKeys = {
+    gemini: keys.gemini?.trim() || undefined,
+    pexels: keys.pexels?.trim() || undefined,
+    pixabay: keys.pixabay?.trim() || undefined,
+  };
+  if (!clean.gemini && !clean.pexels && !clean.pixabay) localStorage.removeItem(STORAGE_KEY);
     else localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
   } catch {
     /* storage unavailable (private mode…) — keys simply won't persist */

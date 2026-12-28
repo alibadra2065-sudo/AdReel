@@ -8,6 +8,7 @@ import UserKeysPanel from "@/components/UserKeysPanel";
 import { loadUserKeys, saveUserKeys, type UserKeys } from "@/lib/userKeys";
 import { generateScriptWithGemini } from "@/lib/geminiScript";
 import { searchPexelsVideos, deriveStockQuery } from "@/lib/pexels";
+import { searchPixabayVideos } from "@/lib/pixabay";
 import { Link2, Upload, Rocket, Type, Wand2, Mic, Music, Captions, Smartphone, Monitor, Square, Check, Loader2, Download, RefreshCw, Save, Sparkles, X, Image as ImageIcon, Film, Search, Globe } from "lucide-react";
 import { STYLE_META, VOICES, MUSICS } from "@/lib/templates";
 import { generateProject, GENERATION_STEPS } from "@/lib/engine";
@@ -48,6 +49,7 @@ function StudioInner() {
   const [stockBusy, setStockBusy] = useState(false);
   const [stockError, setStockError] = useState("");
   const [chosenStockId, setChosenStockId] = useState<number | null>(null);
+  const [uploadLabel, setUploadLabel] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { setUserKeys(loadUserKeys()); }, []);
@@ -80,29 +82,29 @@ function StudioInner() {
     const list = Array.from(files);
     const images = list.filter((f) => f.type.startsWith("image/")).slice(0, 6);
     const video = list.find((f) => f.type.startsWith("video/"));
+    // IMPORTANT: uploads must NOT overwrite sourceType/sourceValue. The URL (or
+    // SaaS description) the user entered/analysed stays intact, so generation
+    // combines "real site analysis + uploaded captures" instead of losing the site.
     if (images.length) {
       try {
         const resized = await Promise.all(images.map(fileToResizedDataUrl));
         set("images", resized);
         set("imageUrl", resized[0]);
-        set("sourceType", "upload");
-        set("sourceValue", `${resized.length} image${resized.length > 1 ? "s" : ""} importée${resized.length > 1 ? "s" : ""} (${list[0].name}${resized.length > 1 ? "…" : ""})`);
+        setUploadLabel(`${resized.length} image${resized.length > 1 ? "s" : ""} importée${resized.length > 1 ? "s" : ""} (${list[0].name}${resized.length > 1 ? "…" : ""})`);
         return;
       } catch { /* fall through to single-file handling */ }
     }
     if (video) {
       set("imageUrl", URL.createObjectURL(video));
       set("images", undefined);
-      set("sourceType", "upload");
-      set("sourceValue", video.name);
+      setUploadLabel(video.name);
       return;
     }
     const f = list[0];
     const reader = new FileReader();
     reader.onload = () => set("imageUrl", reader.result as string);
     reader.readAsDataURL(f);
-    set("sourceType", "upload");
-    set("sourceValue", f.name);
+    setUploadLabel(f.name);
   };
 
   const looksLikeUrl = (v: string) => {
@@ -110,12 +112,19 @@ function StudioInner() {
     return !!t && !/\s/.test(t) && (/^https?:\/\//i.test(t) || /^[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(t));
   };
 
-  const siteTarget = () =>
-    cfg.sourceType === "url"
-      ? cfg.sourceValue.trim()
-      : cfg.sourceType === "saas"
-        ? siteUrl.trim() || (looksLikeUrl(cfg.sourceValue) ? cfg.sourceValue.trim() : "")
-        : "";
+  // The analysed/decoded site URL survives tab switches and uploads: switching
+  // to "Mes captures" must not throw away the analysis. Priority: what's typed
+  // in the current source, then the dedicated SaaS URL field, then the last
+  // successfully analysed URL.
+  const siteTarget = () => {
+    if (cfg.sourceType === "url") return cfg.sourceValue.trim();
+    if (cfg.sourceType === "saas") return siteUrl.trim() || (looksLikeUrl(cfg.sourceValue) ? cfg.sourceValue.trim() : "");
+    if (cfg.sourceType === "upload") {
+      return (looksLikeUrl(cfg.sourceValue) ? cfg.sourceValue.trim() : "") || siteUrl.trim() || analyzedFor || "";
+    }
+    // texte: free description only (unchanged behaviour)
+    return "";
+  };
 
   const runAnalysis = async (raw: string): Promise<SiteAnalysis | null> => {
     setAnalyzing(true);
@@ -171,10 +180,27 @@ function StudioInner() {
       headings: effective?.headings,
     });
 
+  /** Pexels first if a key exists, otherwise (or on failure) Pixabay. Both return the same StockClip shape. */
+  const searchStock = async (parts: { query: string; orientation: "portrait" | "landscape" | "square"; perPage?: number }): Promise<StockClip[]> => {
+    if (userKeys.pexels) {
+      try {
+        const clips = await searchPexelsVideos({ apiKey: userKeys.pexels, query: parts.query, orientation: parts.orientation, perPage: parts.perPage });
+        if (clips.length) return clips;
+      } catch { /* fall through to Pixabay if available */ }
+    }
+    if (userKeys.pixabay) {
+      return searchPixabayVideos({ apiKey: userKeys.pixabay, query: parts.query, orientation: parts.orientation, perPage: parts.perPage });
+    }
+    if (userKeys.pexels) {
+      // No Pixabay fallback available: surface the Pexels error honestly.
+      return searchPexelsVideos({ apiKey: userKeys.pexels, query: parts.query, orientation: parts.orientation, perPage: parts.perPage });
+    }
+    throw new Error("Ajoute d'abord ta clé Pixabay (ou Pexels) gratuite dans « Mes clés gratuites ».");
+  };
+
   const runStockSearch = async (presetQuery?: string): Promise<StockClip[]> => {
-    const key = userKeys.pexels;
-    if (!key) {
-      setStockError("Ajoute d'abord ta clé Pexels gratuite dans « Mes clés gratuites ».");
+    if (!userKeys.pexels && !userKeys.pixabay) {
+      setStockError("Ajoute d'abord ta clé Pixabay gratuite (ou Pexels si tu en as déjà une) dans « Mes clés gratuites ».");
       return [];
     }
     const q = (presetQuery ?? stockQuery).trim() || derivedQuery(analysis);
@@ -182,13 +208,13 @@ function StudioInner() {
     setStockBusy(true);
     setStockError("");
     try {
-      const clips = await searchPexelsVideos({ apiKey: key, query: q, orientation: orientationForFormat(), perPage: 6 });
+      const clips = await searchStock({ query: q, orientation: orientationForFormat(), perPage: 6 });
       setStockClips(clips);
       setChosenStockId(clips[0]?.id ?? null);
       if (!clips.length) setStockError("Aucun clip trouvé pour cette recherche. Essaie d'autres mots-clés (en anglais si possible).");
       return clips;
     } catch (e) {
-      setStockError(e instanceof Error ? e.message : "Recherche Pexels impossible.");
+      setStockError(e instanceof Error ? e.message : "Recherche stock impossible.");
       return [];
     } finally {
       setStockBusy(false);
@@ -213,12 +239,15 @@ function StudioInner() {
     let stockForGen: StockClip[] = [];
     try {
       const chosen = stockClips.find((c) => c.id === chosenStockId);
-      if (!cfg.images?.length) {
-        if (chosen) stockForGen = [chosen];
-        else if (stockClips.length) stockForGen = stockClips.slice(0, 3);
-        else if (userKeys.pexels) {
-          const clips = await searchPexelsVideos({
-            apiKey: userKeys.pexels,
+      let stockFirst = false;
+      if (chosen) {
+        // Explicit user choice: the picked clip drives the scenes, even over uploads.
+        stockForGen = [chosen];
+        stockFirst = true;
+      } else if (!cfg.images?.length) {
+        if (stockClips.length) stockForGen = stockClips.slice(0, 3);
+        else if (userKeys.pexels || userKeys.pixabay) {
+          const clips = await searchStock({
             query: derivedQuery(effective),
             orientation: orientationForFormat(),
             perPage: 6,
@@ -234,7 +263,7 @@ function StudioInner() {
         }
       }
 
-      const cfgEff: StudioConfig = { ...cfg, useSiteImages, stockVideos: stockForGen };
+      const cfgEff: StudioConfig = { ...cfg, useSiteImages, stockVideos: stockForGen, stockFirst };
       let res = generateProject(cfgEff, effective);
       if (userKeys.gemini) {
         try {
@@ -296,7 +325,7 @@ function StudioInner() {
       language: cfg.language,
       scenes: result.scenes,
       script: result.script,
-      sourceUrl: cfg.sourceType === "url" ? cfg.sourceValue : siteUrl.trim() || undefined,
+      sourceUrl: siteTarget() || (cfg.sourceType === "url" ? cfg.sourceValue.trim() : "") || undefined,
       analysis: analysis && analyzedFor === siteTarget() ? analysis : undefined,
       aiProvider: aiProvider || undefined,
       createdAt: new Date().toISOString(),
@@ -423,9 +452,10 @@ function StudioInner() {
                             ))}
                           </span>
                           <span className="text-xs text-zinc-400">{cfg.images.length} image{cfg.images.length > 1 ? "s" : ""} — elles seront utilisées dans les scènes, dans l'ordre. Clique pour changer.</span>
+                          <span className="text-[11px] text-violet-300">💡 Combine les deux : colle aussi l'URL de ton site dans l'onglet « URL Produit » — AdReel écrira la pub avec le contenu réel du site ET tes captures dans la vidéo.</span>
                         </span>
                       ) : cfg.imageUrl ? (
-                        <span className="flex flex-col items-center gap-2"><img src={cfg.imageUrl} className="h-28 rounded-xl object-cover" alt="upload" /><span className="text-xs text-zinc-400">{cfg.sourceValue} — clique pour changer</span></span>
+                        <span className="flex flex-col items-center gap-2"><img src={cfg.imageUrl} className="h-28 rounded-xl object-cover" alt="upload" /><span className="text-xs text-zinc-400">{uploadLabel || "Image importée"} — clique pour changer</span></span>
                       ) : (
                         <span className="flex flex-col items-center gap-2"><ImageIcon className="w-8 h-8 text-zinc-500" /><span className="text-sm font-semibold">Importer tes captures / images produit</span><span className="text-xs text-zinc-500">Jusqu'à 6 images : captures de ton SaaS/produit, elles passeront dans le montage. Ou 1 vidéo.</span></span>
                       )}
@@ -510,8 +540,8 @@ function StudioInner() {
             <div className="space-y-6">
               <section className="glass rounded-3xl p-5">
                 <h2 className="font-bold flex items-center gap-2"><Film className="w-4 h-4 text-[#C6FF3E]" /> Vidéos stock gratuites</h2>
-                <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">De vraies séquences vidéo Pexels (avec ta clé gratuite) pour habiller les scènes. Sans clé : ajoute-la dans « Mes clés gratuites » à gauche.</p>
-                {userKeys.pexels ? (
+                <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">De vraies séquences vidéo Pixabay / Pexels (avec ta clé gratuite) pour habiller les scènes avec du mouvement. Sans clé : ajoute-la dans « Mes clés gratuites » à gauche.</p>
+                {(userKeys.pexels || userKeys.pixabay) ? (
                   <>
                     <div className="flex items-stretch gap-2 mt-3">
                       <input value={stockQuery} onChange={(e) => setStockQuery(e.target.value)} placeholder={derivedQuery(analysis) || "Ex : boutique paiement mobile"} className="flex-1 min-w-0 glass rounded-xl px-3.5 py-2.5 text-sm border border-white/10" />
@@ -532,8 +562,8 @@ function StudioInner() {
                           ))}
                         </div>
                         <p className="text-[11px] text-zinc-500 mt-2 leading-relaxed">
-                          {chosenStockId ? "Clip choisi : il sera utilisé dans les scènes (aperçu vidéo, affiche dans l'export MP4)." : "Aucun clip choisi : les 3 premiers seront utilisés automatiquement à la génération."}
-                          {" "}Crédit : {Array.from(new Set(stockClips.map((c) => c.photographer))).slice(0, 3).join(", ")} / Pexels
+                          {chosenStockId ? "Clip choisi : il pilotera les scènes (vidéo en mouvement dans l'aperçu, affiche animée dans le MP4), même si tu as importé des captures. Re-clique pour revenir à tes captures." : "Aucun clip choisi : les 3 premiers seront utilisés automatiquement à la génération (si tu n'as pas importé de captures)."}
+                          {" "}Crédit : {Array.from(new Set(stockClips.map((c) => `${c.photographer} / ${c.source === "pixabay" ? "Pixabay" : "Pexels"}`))).slice(0, 3).join(", ")}
                         </p>
                       </>
                     )}
@@ -647,7 +677,7 @@ function StudioInner() {
                 <div className="rounded-3xl border border-amber-500/40 bg-amber-500/10 p-5 text-xs text-amber-200 leading-relaxed">⚠️ {scriptError}</div>
               )}
               {stockCredits.length > 0 && (
-                <p className="text-[11px] text-zinc-500 px-1">Vidéos stock : {stockCredits.join(", ")} / Pexels</p>
+                <p className="text-[11px] text-zinc-500 px-1">Vidéos stock : {stockCredits.join(", ")}</p>
               )}
               <div className="glass rounded-3xl p-5">
                 <p className="text-xs font-bold tracking-widest text-zinc-500">SCRIPT GÉNÉRÉ PAR L'IA</p>

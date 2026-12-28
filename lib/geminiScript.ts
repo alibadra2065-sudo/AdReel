@@ -12,10 +12,23 @@ export interface AiScriptResult {
   scenes: AiSceneText[];
 }
 
-// Models tried in order. The first ones are on Google's free tier
+// Models tried in order, most reliable free-tier Flash models first
 // (see https://aistudio.google.com/docs/pricing). We fall through to the
-// next one only when a model name is unavailable (404), not on quota errors.
-const MODELS = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.0-flash"];
+// next one on 404 (model unavailable), timeouts and network errors —
+// but NOT on quota/auth errors, where every model would fail the same way.
+const MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-3.8-flash"];
+
+const PER_MODEL_TIMEOUT_MS = 20000;
+
+/** Upload file names / "3 images importées…" labels must never reach the prompt as product facts. */
+function isUploadLabel(v: string): boolean {
+  const t = v.trim();
+  if (!t) return true;
+  if (/^\d+\s+images?\s+importées?\b/i.test(t)) return true;
+  if (/capture\s*d['’]écran/i.test(t)) return true;
+  if (/\.(png|jpe?g|webp|gif|avif|mp4|mov|webm)$/i.test(t)) return true;
+  return false;
+}
 
 function truncate(s: string, max: number): string {
   const t = s.replace(/\s+/g, " ").trim();
@@ -32,8 +45,10 @@ function buildPrompt(cfg: StudioConfig, analysis: SiteAnalysis | null, fallbackN
     if (analysis.headings.length) facts.push(`Titres et bénéfices trouvés sur le site : ${analysis.headings.slice(0, 8).join(" | ")}`);
     if (analysis.textPreview) facts.push(`Extrait du texte de la page : ${analysis.textPreview.slice(0, 900)}`);
     facts.push(`URL source : ${analysis.url}`);
-  } else {
+  } else if (!isUploadLabel(cfg.sourceValue)) {
     facts.push(`Source de l'utilisateur : ${cfg.sourceValue.slice(0, 1200)}`);
+  } else {
+    facts.push(`L'utilisateur a importé des captures de son produit ou SaaS (aucun texte ni URL fournis). Écris un script adapté à un produit importé, en utilisant "${fallbackName}" comme nom.`);
   }
   const targetChars = Math.round(cfg.duration * 14); // ~840 chars/min spoken → ~14 chars/sec
 
@@ -101,7 +116,7 @@ export async function generateScriptWithGemini(args: {
 
   for (const model of MODELS) {
     const ctrl = new AbortController();
-    const timeout = setTimeout(() => ctrl.abort(), 30000);
+    const timeout = setTimeout(() => ctrl.abort(), PER_MODEL_TIMEOUT_MS);
     let res: Response;
     try {
       res = await fetch(
@@ -122,9 +137,9 @@ export async function generateScriptWithGemini(args: {
     } catch (e) {
       clearTimeout(timeout);
       lastError = (e as Error)?.name === "AbortError"
-        ? "Gemini a mis trop de temps à répondre. Modèles pré-écrits utilisés à la place."
-        : "Impossible de joindre Gemini. Modèles pré-écrits utilisés à la place.";
-      break;
+        ? "Gemini a mis trop de temps à répondre (plusieurs modèles essayés). Modèles pré-écrits utilisés à la place."
+        : "Impossible de joindre Gemini (plusieurs modèles essayés). Modèles pré-écrits utilisés à la place.";
+      continue; // try the next model instead of giving up on the first timeout
     }
     clearTimeout(timeout);
 

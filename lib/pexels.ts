@@ -71,6 +71,7 @@ export async function searchPexelsVideos(args: {
       photographer: String(v?.user?.name || "Pexels"),
       width: Number(v.width) || 0,
       height: Number(v.height) || 0,
+      source: "pexels" as const,
     });
     if (clips.length >= perPage) break;
   }

@@ -83,7 +83,7 @@ export default function VideoPlayer({ scenes, format, voiceOn, voiceId, musicOn,
 
   const restart = () => { setProgress(0); setSceneIdx(0); setPlaying(true); setTimeout(() => speak(scenes[0]?.text || ""), 150); };
 
-  const aspect = format === "9:16" ? "aspect-[9/16] max-h-[520px]" : format === "16:9" ? "aspect-video w-full" : "aspect-square max-h-[460px]";
+  const aspect = format === "9:16" ? "aspect-[9/16] max-h-[560px]" : format === "16:9" ? "aspect-video w-full" : "aspect-square max-h-[480px]";
   const segFills = (() => {
     const elapsed = (progress / 100) * total;
     let acc = 0;
@@ -95,6 +95,8 @@ export default function VideoPlayer({ scenes, format, voiceOn, voiceId, musicOn,
   })();
   const isLast = sceneIdx === scenes.length - 1;
   const headline = subtitles ? scene?.caption : scene?.title;
+  const imgSrc = scene?.imageUrl || imageUrl;
+  const hasStockVideo = !!scene?.videoUrl;
 
   return (
     <div className="w-full">
@@ -105,55 +107,81 @@ export default function VideoPlayer({ scenes, format, voiceOn, voiceId, musicOn,
             {/* Decorative glows */}
             <div className="absolute -top-16 -right-16 w-52 h-52 rounded-full bg-white/20 blur-2xl" />
             <div className="absolute -bottom-20 -left-16 w-64 h-64 rounded-full bg-black/25 blur-2xl" />
-            {scene.videoUrl ? (
+            {hasStockVideo ? (
               <video
                 key={scene.videoUrl}
                 src={scene.videoUrl}
-                poster={scene.imageUrl || imageUrl}
+                poster={imgSrc}
                 autoPlay
                 muted
                 loop
                 playsInline
                 className="absolute inset-0 w-full h-full object-cover"
               />
-            ) : scene.imageUrl || imageUrl ? (
+            ) : imgSrc ? (
+              // Blurred fill behind the contained capture (never crop the capture itself)
               <img
-                src={scene.imageUrl || imageUrl}
-                alt={productName}
+                key={`bg-${imgSrc}`}
+                src={imgSrc}
+                alt=""
+                aria-hidden
                 referrerPolicy="no-referrer"
                 onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
-                className="absolute inset-0 w-full h-full object-cover"
+                className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-50 animate-kenburns-slow"
               />
             ) : null}
-            <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-transparent to-black/75" />
-            {/* Layout */}
-            <div className="relative h-full flex flex-col p-5 pt-7">
+            <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/10 to-black/80" />
+            {/* Layout: headline zone / visual zone / subtitle+CTA zone (text never sits on the capture) */}
+            <div className="relative h-full flex flex-col p-4 sm:p-5 pt-7">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold bg-[#C6FF3E] text-black px-3 py-1.5 rounded-full truncate max-w-[65%]">{productName.slice(0, 26)}</span>
                 <span className="text-[11px] font-bold bg-black/45 backdrop-blur px-2.5 py-1.5 rounded-full border border-white/20 shrink-0">{format} • {sceneIdx + 1}/{scenes.length}</span>
               </div>
-              {/* Big headline */}
-              <h3 className="font-display font-bold text-[26px] sm:text-4xl leading-[1.12] mt-5 max-w-[92%] drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)]">
-                {headline}
-              </h3>
-              <div className="flex-1" />
-              {/* Designed visual card when there is no photo/screenshot */}
-              {!scene.videoUrl && !scene.imageUrl && !imageUrl && (
-                <div className="mx-auto w-full max-w-[88%] rounded-3xl bg-black/35 backdrop-blur-md border border-white/25 p-5 text-center shadow-2xl">
-                  <div className="w-16 h-16 mx-auto rounded-2xl bg-white/15 border border-white/25 grid place-items-center text-4xl animate-floaty">{scene.visual.split(" ")[0]}</div>
-                  <p className="font-display font-bold text-lg mt-3">{scene.title}</p>
-                  <p className="text-white/85 text-sm leading-relaxed mt-1.5 line-clamp-3">{scene.text}</p>
-                  <span className="inline-block mt-3 text-[11px] font-bold bg-white/15 border border-white/20 px-3 py-1 rounded-full">{scene.visual}</span>
+
+              {/* Headline in its own readable panel */}
+              <div key={`head-${scene.id}`} className="animate-text-in mt-3.5">
+                <div className="bg-black/50 backdrop-blur-md border border-white/15 rounded-2xl px-4 py-3 shadow-xl">
+                  <h3 className="font-display font-bold text-[22px] sm:text-4xl leading-[1.15]">
+                    {headline}
+                  </h3>
                 </div>
-              )}
-              <div className="flex-1" />
+              </div>
+
+              {/* Visual zone */}
+              <div className="flex-1 min-h-0 w-full mt-3 relative">
+                {hasStockVideo ? null : imgSrc ? (
+                  <div className="absolute inset-0 rounded-2xl overflow-hidden border border-white/25 shadow-2xl bg-black/35">
+                    <img
+                      key={`main-${scene.id}-${imgSrc}`}
+                      src={imgSrc}
+                      alt={productName}
+                      referrerPolicy="no-referrer"
+                      onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+                      className="w-full h-full object-contain animate-kenburns"
+                    />
+                  </div>
+                ) : (
+                  /* Designed visual card when there is no photo/screenshot */
+                  <div className="absolute inset-0 grid place-items-center">
+                    <div className="w-full max-w-[88%] rounded-3xl bg-black/40 backdrop-blur-md border border-white/25 p-5 text-center shadow-2xl animate-text-in">
+                      <div className="w-16 h-16 mx-auto rounded-2xl bg-white/15 border border-white/25 grid place-items-center text-4xl animate-floaty">{scene.visual.split(" ")[0]}</div>
+                      <p className="font-display font-bold text-lg mt-3">{scene.title}</p>
+                      <p className="text-white/85 text-sm leading-relaxed mt-1.5 line-clamp-3">{scene.text}</p>
+                      <span className="inline-block mt-3 text-[11px] font-bold bg-white/15 border border-white/20 px-3 py-1 rounded-full">{scene.visual}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Bottom: subtitle text + final CTA */}
-              {subtitles && <p className="text-center text-sm sm:text-base font-semibold leading-snug bg-black/55 backdrop-blur px-4 py-2.5 rounded-2xl border border-white/10 line-clamp-2">{scene.text}</p>}
-              {isLast && cta ? (
-                <div className="text-center mt-3">
-                  <span className="inline-block bg-[#C6FF3E] text-black font-bold text-sm sm:text-base px-5 py-2.5 rounded-full shadow-xl">👉 {cta}</span>
-                </div>
-              ) : null}
+              <div key={`sub-${scene.id}`} className="animate-text-in mt-3" style={{ animationDelay: "0.18s" }}>
+                {subtitles && <p className="text-center text-sm sm:text-base font-semibold leading-snug bg-black/60 backdrop-blur px-4 py-2.5 rounded-2xl border border-white/10 line-clamp-2">{scene.text}</p>}
+                {isLast && cta ? (
+                  <div className="text-center mt-3">
+                    <span className="inline-block bg-[#C6FF3E] text-black font-bold text-sm sm:text-base px-5 py-2.5 rounded-full shadow-xl animate-cta-pulse">👉 {cta}</span>
+                  </div>
+                ) : null}
+              </div>
             </div>
           </div>
         )}
