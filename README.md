@@ -51,6 +51,7 @@ Dans le Studio, panneau « Mes clés gratuites » : l'utilisateur colle **ses pr
 - [x] Upload multi-captures (jusqu'à 6 images) utilisées en priorité dans les scènes
 - [x] Pack 0 € : clés gratuites utilisateur (Gemini AI Studio + Pexels + Pixabay) stockées en local — script IA réel + B-roll stock vidéo, avec repli intégré sans clé
 - [x] Correctifs retour utilisateur : nom du produit jamais remplacé par un nom de fichier, analyse d'URL conservée quand on upload des captures, visuels « contain » lisibles + animations (zoom lent, textes animés, CTA pulsant) dans l'aperçu et l'export MP4
+- [x] Filtre anti-phrases techniques : les messages d'erreur du code JS des sites analysés (« Cannot convert undefined… », « Transition was aborted… ») ne peuvent plus devenir des titres/bénéfices du script (filtre dans l'analyseur, le moteur et le prompt Gemini ; classement des chaînes UI réelles des bundles JS)
 - [ ] MP4 avec voix off + musique incrustées (worker Playwright/FFmpeg/Remotion + TTS)
 - [ ] Génération vidéo IA via APIs (Runway / Kling / Veo)
 - [ ] Auth + base de données (Supabase)

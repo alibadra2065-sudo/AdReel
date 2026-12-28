@@ -83,6 +83,44 @@ export function normalizeUrl(raw: string): URL {
 const BAD_IMAGE_RE = /(logo|icon|sprite|avatar|emoji|placeholder|spinner|tracking|pixel|1x1|blank|loader|facebook|twitter|instagram|linkedin|youtube|tiktok)/i;
 const GOOD_IMAGE_RE = /(product|gallery|hero|main|banner|cdn|images?|media|upload|photo|shop|store|item)/i;
 
+/**
+ * Strings lifted from JS bundles often include library error messages
+ * (React DOM invariants: "Cannot convert undefined or null to object",
+ * "Transition was aborted because of invalid…"). Those must never be
+ * treated as product benefits/headlines in the generated ad script.
+ */
+const CODE_ERROR_RE =
+  /\b(undefined|null|NaN|TypeError|ReferenceError|RangeError|SyntaxError|invariant|hydration|unmounted|is not defined|not a function|cannot convert|was aborted|invalid access|failed to load|failed to fetch|minified react)\b/i;
+
+function isCodeLikeString(s: string): boolean {
+  if (CODE_ERROR_RE.test(s)) return true;
+  // camelCase identifiers glued together ("getElementById", "classNameIs…")
+  const camel = s.match(/\b[a-z]+[A-Z][a-z]+[A-Z]\w*/g) || [];
+  if (camel.length >= 2) return true;
+  if (/[{}<>()[\]\\]|=>|::|__/.test(s)) return true;
+  return false;
+}
+
+const FRENCH_WORDS = new Set([
+  "le", "la", "les", "de", "des", "du", "un", "une", "et", "est", "sont", "pour", "avec", "sans",
+  "votre", "vos", "ton", "ta", "tes", "vous", "nous", "en", "au", "aux", "sur", "plus", "chaque", "tous", "tout",
+]);
+const ENGLISH_ERROR_WORDS = new Set([
+  "was", "were", "because", "cannot", "convert", "undefined", "null", "object", "invalid", "aborted", "failed", "error", "warning", "should", "must",
+]);
+
+/** Higher = more likely a real (French) UI/marketing string, lower = library boilerplate. */
+function uiStringScore(s: string): number {
+  const words = s.toLowerCase().split(/[^a-zà-ÿ']+/).filter(Boolean);
+  let score = 0;
+  for (const w of words) {
+    if (FRENCH_WORDS.has(w)) score += 2;
+    if (ENGLISH_ERROR_WORDS.has(w)) score -= 3;
+  }
+  if (/[àâäéèêëîïôöùûüç]/i.test(s)) score += 3; // accents → likely real French copy
+  return score;
+}
+
 function extractImages(html: string, base: string, ogImage: string): string[] {
   const found: { url: string; score: number }[] = [];
   const push = (src: string, context = "") => {
@@ -145,6 +183,7 @@ function extractHeadings(html: string): string[] {
   while ((m = re.exec(html)) && out.length < 14) {
     const t = clean(m[2]);
     if (t.length < 4 || t.length > 140) continue;
+    if (isCodeLikeString(t)) continue;
     if (/^(menu|accueil|home|skip|se connecter|login|sign up|panier|cart)$/i.test(t)) continue;
     const k = t.toLowerCase();
     if (!seen.has(k)) {
@@ -257,6 +296,7 @@ function jsSentences(js: string): string[] {
     const words = s.split(/\s+/);
     if (words.length < 7 || words.length > 48) continue;
     if (/(https?:|www\.|function|=>|className|class=|;\s|<\/?[a-z]+[\s>])/i.test(s)) continue;
+    if (isCodeLikeString(s)) continue;
     if (/^(import|export|const|let|var|return)\b/.test(s)) continue;
     const k = s.toLowerCase();
     if (!seen.has(k)) { seen.add(k); out.push(s); }
@@ -265,21 +305,30 @@ function jsSentences(js: string): string[] {
 }
 
 function jsHeadings(js: string): string[] {
-  const out: string[] = [];
+  // Collect candidates, drop code/error strings, then rank real UI copy.
+  // Bundle order alone is NOT used: library code comes first in bundles,
+  // which previously put React error messages atop the benefits list.
+  const candidates: { s: string; score: number; idx: number }[] = [];
   const seen = new Set<string>();
+  let idx = 0;
   for (const s of quotedStrings(js)) {
-    if (out.length >= 10) break;
+    const myIdx = idx++;
+    if (candidates.length >= 120) break;
     if (s.length < 18 || s.length > 90) continue;
     const words = s.split(/\s+/);
     if (words.length < 3 || words.length > 12) continue;
     if (/[.!?;{}<>()[\]\\/=_+]/.test(s)) continue;
     if (!/^[A-ZÀ-Ÿ0-9]/.test(s)) continue;
-    if (/(https?:|className|function|const|let|var|return|px-|mt-|mb-|flex|grid|text-|bg-)/i.test(s)) continue;
+    if (/(https?:|className|function|\b(const|let|var|return|flex|grid)\b|px-|mt-|mb-|text-|bg-)/i.test(s)) continue;
     if (JS_BOILERPLATE.test(s)) continue;
+    if (isCodeLikeString(s)) continue;
     const k = s.toLowerCase();
-    if (!seen.has(k)) { seen.add(k); out.push(s); }
+    if (seen.has(k)) continue;
+    seen.add(k);
+    candidates.push({ s, score: uiStringScore(s), idx: myIdx });
   }
-  return out;
+  candidates.sort((a, b) => b.score - a.score || a.idx - b.idx);
+  return candidates.slice(0, 10).map((c) => c.s);
 }
 
 function jsImages(js: string, base: string): string[] {

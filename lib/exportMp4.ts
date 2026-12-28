@@ -165,6 +165,17 @@ function drawContain(
   ctx.clip();
   ctx.fillStyle = "rgba(8,8,14,0.72)";
   ctx.fillRect(x, y, w, h);
+  // Ghost cover behind the contained image so landscape captures don't leave
+  // big flat-black bands inside the frame (cheap soft fill, no blur filter).
+  ctx.save();
+  ctx.globalAlpha = 0.5;
+  const bs = Math.max(w / img.naturalWidth, h / img.naturalHeight) * zoom;
+  const bw = img.naturalWidth * bs;
+  const bh = img.naturalHeight * bs;
+  ctx.drawImage(img, x + (w - bw) / 2, y + (h - bh) / 2, bw, bh);
+  ctx.restore();
+  ctx.fillStyle = "rgba(8,8,14,0.42)";
+  ctx.fillRect(x, y, w, h);
   const scale = Math.min(w / img.naturalWidth, h / img.naturalHeight) * zoom;
   const dw = img.naturalWidth * scale;
   const dh = img.naturalHeight * scale;
@@ -337,7 +348,7 @@ function drawScene(
     if (isLast) drawCta(m + textW / 2, Math.min(H - 96 * u, endY + 30 * u));
     drawVisualPanel(m + textW + 36 * u, 120 * u, W - 2 * m - textW - 36 * u, H - 120 * u - 56 * u);
   } else {
-    const endHead = drawTextBlock(m, 140 * u, W - 2 * m, 62 * u, 2);
+    const endHead = drawTextBlock(m, 140 * u, W - 2 * m, 62 * u, 4);
     const panelY = endHead + 26 * u;
     const panelH = H - panelY - (isLast ? 190 * u : 70 * u);
     drawVisualPanel(m, panelY, W - 2 * m, Math.max(160 * u, panelH));
