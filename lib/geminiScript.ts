@@ -20,6 +20,10 @@ const MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite",
 
 const PER_MODEL_TIMEOUT_MS = 20000;
 
+/** Dev/library error strings must never reach the prompt as product "benefits" (mirrors analyzeSite/engine). */
+const CODE_LIKE_RE =
+  /\b(undefined|null|NaN|TypeError|ReferenceError|RangeError|SyntaxError|invariant|hydration|unmounted|is not defined|not a function|cannot convert|was aborted|invalid access|failed to load|failed to fetch|minified react)\b/i;
+
 /** Upload file names / "3 images importées…" labels must never reach the prompt as product facts. */
 function isUploadLabel(v: string): boolean {
   const t = v.trim();
@@ -41,8 +45,9 @@ function buildPrompt(cfg: StudioConfig, analysis: SiteAnalysis | null, fallbackN
   if (analysis) {
     if (analysis.title) facts.push(`Titre réel de la page : ${analysis.title}`);
     if (analysis.siteName) facts.push(`Nom du site/marque : ${analysis.siteName}`);
-    if (analysis.description) facts.push(`Description réelle : ${analysis.description}`);
-    if (analysis.headings.length) facts.push(`Titres et bénéfices trouvés sur le site : ${analysis.headings.slice(0, 8).join(" | ")}`);
+    if (analysis.description && !CODE_LIKE_RE.test(analysis.description)) facts.push(`Description réelle : ${analysis.description}`);
+    const cleanHeadings = analysis.headings.filter((h) => !CODE_LIKE_RE.test(h));
+    if (cleanHeadings.length) facts.push(`Titres et bénéfices trouvés sur le site : ${cleanHeadings.slice(0, 8).join(" | ")}`);
     if (analysis.textPreview) facts.push(`Extrait du texte de la page : ${analysis.textPreview.slice(0, 900)}`);
     facts.push(`URL source : ${analysis.url}`);
   } else if (!isUploadLabel(cfg.sourceValue)) {

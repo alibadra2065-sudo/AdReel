@@ -175,7 +175,7 @@ export default function VideoPlayer({ scenes, format, voiceOn, voiceId, musicOn,
 
               {/* Bottom: subtitle text + final CTA */}
               <div key={`sub-${scene.id}`} className="animate-text-in mt-3" style={{ animationDelay: "0.18s" }}>
-                {subtitles && <p className="text-center text-sm sm:text-base font-semibold leading-snug bg-black/60 backdrop-blur px-4 py-2.5 rounded-2xl border border-white/10 line-clamp-2">{scene.text}</p>}
+                {subtitles && <p className="text-center text-sm sm:text-base font-semibold leading-snug bg-black/60 backdrop-blur px-4 py-2.5 rounded-2xl border border-white/10 line-clamp-3">{scene.text}</p>}
                 {isLast && cta ? (
                   <div className="text-center mt-3">
                     <span className="inline-block bg-[#C6FF3E] text-black font-bold text-sm sm:text-base px-5 py-2.5 rounded-full shadow-xl animate-cta-pulse">👉 {cta}</span>

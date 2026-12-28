@@ -1,5 +1,9 @@
 import type { Scene, SiteAnalysis, StudioConfig } from "./types";
 
+/** Dev/library strings must never become ad benefits or headlines (defence in depth — mirrors analyzeSite). */
+const CODE_LIKE_RE =
+  /\b(undefined|null|NaN|TypeError|ReferenceError|RangeError|SyntaxError|invariant|hydration|unmounted|is not defined|not a function|cannot convert|was aborted|invalid access|failed to load|failed to fetch|minified react)\b/i;
+
 function truncateWords(s: string, max: number): string {
   const t = s.replace(/\s+/g, " ").trim();
   if (t.length <= max) return t;
@@ -97,6 +101,7 @@ export function generateProject(
 
   // Real content pulled from the user's website (when available)
   let descSentence = analysis ? firstSentence(analysis.description || analysis.textPreview) : "";
+  if (descSentence && CODE_LIKE_RE.test(descSentence)) descSentence = "";
   // Avoid "Découvrez AdReel. AdReel transforme…" repetitions
   if (descSentence && name && descSentence.toLowerCase().startsWith(name.toLowerCase())) {
     const stripped = descSentence.slice(name.length).replace(/^[\s:—\-–]+/, "").trim();
@@ -105,7 +110,7 @@ export function generateProject(
   const GENERIC_HEADING = /^(tout ce dont|fonctionnalités|features|tarifs?|pricing|comment ça marche|how it works|faq|questions|notre|nos |votre |vos |bienvenue|welcome|accueil|home)\b/i;
   const cleanedHeadings = (analysis?.headings || [])
     .map((h) => h.replace(/^\d+\.\s*/, "").replace(/\s+/g, " ").trim())
-    .filter((h) => h.length >= 4 && h.toLowerCase() !== name.toLowerCase() && !GENERIC_HEADING.test(h));
+    .filter((h) => h.length >= 4 && h.toLowerCase() !== name.toLowerCase() && !GENERIC_HEADING.test(h) && !CODE_LIKE_RE.test(h));
   // Prefer short, concrete feature headings (the real benefits) over long hero titles
   const preferred = cleanedHeadings.filter((h) => h.length >= 15 && h.length <= 85);
   const rest = cleanedHeadings.filter((h) => !(h.length >= 15 && h.length <= 85));
