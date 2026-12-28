@@ -154,6 +154,30 @@ function drawCover(
   ctx.restore();
 }
 
+/** Whole image visible inside the frame (captures/screenshots) — no aggressive crop. */
+function drawContain(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number, y: number, w: number, h: number, radius: number, zoom = 1
+) {
+  ctx.save();
+  rr(ctx, x, y, w, h, radius);
+  ctx.clip();
+  ctx.fillStyle = "rgba(8,8,14,0.72)";
+  ctx.fillRect(x, y, w, h);
+  const scale = Math.min(w / img.naturalWidth, h / img.naturalHeight) * zoom;
+  const dw = img.naturalWidth * scale;
+  const dh = img.naturalHeight * scale;
+  ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+  ctx.restore();
+  ctx.save();
+  rr(ctx, x, y, w, h, radius);
+  ctx.strokeStyle = "rgba(255,255,255,0.35)";
+  ctx.lineWidth = Math.max(2, radius / 14);
+  ctx.stroke();
+  ctx.restore();
+}
+
 interface DrawCtx {
   W: number; H: number; u: number;
   productName: string; cta: string;
@@ -233,11 +257,14 @@ function drawScene(
   const shadow = () => { ctx.shadowColor = "rgba(0,0,0,0.35)"; ctx.shadowBlur = 18 * u; ctx.shadowOffsetY = 6 * u; };
   const noShadow = () => { ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; };
 
+  // Text entrance: slides up + fades in over the first ~18% of the scene
+  const slideY = (1 - Math.min(1, localT / 0.18)) * 26 * u;
+
   const drawTextBlock = (x: number, y: number, width: number, headlineSize: number, bodyLines: number) => {
     shadow();
     ctx.fillStyle = "#FFFFFF";
     ctx.font = `800 ${headlineSize}px system-ui, Arial, sans-serif`;
-    const afterHead = drawWrapped(ctx, scene.caption, x, y, width, headlineSize * 1.14, 4);
+    const afterHead = drawWrapped(ctx, scene.caption, x, y + slideY, width, headlineSize * 1.14, 4);
     noShadow();
     ctx.font = `500 ${30 * u}px system-ui, Arial, sans-serif`;
     ctx.fillStyle = "rgba(255,255,255,0.92)";
@@ -250,7 +277,13 @@ function drawScene(
     ctx.shadowBlur = 40 * u;
     ctx.shadowOffsetY = 16 * u;
     if (img) {
-      drawCover(ctx, img, x, y, w, h, 34 * u, 1.03 + 0.05 * localT);
+      if (scene.videoUrl) {
+        // Stock poster: stronger Ken Burns so the exported MP4 visibly moves
+        drawCover(ctx, img, x, y, w, h, 34 * u, 1.06 + 0.13 * localT);
+      } else {
+        // Product capture / site image: keep the whole image visible, gentle zoom
+        drawContain(ctx, img, x, y, w, h, 34 * u, 1 + 0.05 * localT);
+      }
     } else {
       rr(ctx, x, y, w, h, 34 * u);
       ctx.fillStyle = "rgba(0,0,0,0.38)";
@@ -282,8 +315,11 @@ function drawScene(
     ctx.font = `800 ${34 * u}px system-ui, Arial, sans-serif`;
     const label = `👉 ${d.cta}`;
     fitFont(ctx, label, 34 * u, W * 0.8);
-    const w = ctx.measureText(label).width + 56 * u;
-    const h = 66 * u;
+    // Gentle pulse on the final CTA so it draws the eye
+    const pulse = 1 + 0.045 * Math.sin(localT * Math.PI * 6);
+    const w = (ctx.measureText(label).width + 56 * u) * pulse;
+    const h = 66 * u * pulse;
+    y = y - (h - 66 * u) / 2;
     ctx.save();
     ctx.shadowColor = "rgba(0,0,0,0.4)"; ctx.shadowBlur = 24 * u; ctx.shadowOffsetY = 8 * u;
     ctx.fillStyle = lime;

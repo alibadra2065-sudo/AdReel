@@ -11,13 +11,15 @@ interface Props {
 export default function UserKeysPanel({ value, onChange }: Props) {
   const [gemini, setGemini] = useState(value.gemini || "");
   const [pexels, setPexels] = useState(value.pexels || "");
+  const [pixabay, setPixabay] = useState(value.pixabay || "");
   const [saved, setSaved] = useState(false);
 
   useEffect(() => { setGemini(value.gemini || ""); }, [value.gemini]);
   useEffect(() => { setPexels(value.pexels || ""); }, [value.pexels]);
+  useEffect(() => { setPixabay(value.pixabay || ""); }, [value.pixabay]);
 
   const save = () => {
-    onChange({ gemini: gemini.trim() || undefined, pexels: pexels.trim() || undefined });
+    onChange({ gemini: gemini.trim() || undefined, pexels: pexels.trim() || undefined, pixabay: pixabay.trim() || undefined });
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   };
@@ -26,7 +28,7 @@ export default function UserKeysPanel({ value, onChange }: Props) {
     <section className="glass rounded-3xl p-5">
       <h2 className="font-bold flex items-center gap-2"><KeyRound className="w-5 h-5 text-[#C6FF3E]" /> Mes clés gratuites (pack 0 €)</h2>
       <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
-        Optionnel mais recommandé : avec <b className="text-white">tes propres clés gratuites</b>, AdReel écrit de vrais scripts IA (Gemini) et trouve de vraies vidéos stock (Pexels).
+        Optionnel mais recommandé : avec <b className="text-white">tes propres clés gratuites</b>, AdReel écrit de vrais scripts IA (Gemini) et trouve de vraies vidéos stock (Pixabay, et Pexels si tu as déjà une clé).
         Sans clé, AdReel reste en mode gratuit intégré (analyse de ton site + modèles pré-écrits).
       </p>
 
@@ -51,6 +53,18 @@ export default function UserKeysPanel({ value, onChange }: Props) {
           <a href="https://www.pexels.com/api/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] font-semibold text-violet-300 hover:text-white mt-1.5">
             Créer ma clé Pexels gratuite <ExternalLink className="w-3 h-3" />
           </a>
+        </div>
+
+        <div>
+          <label className="text-xs font-bold flex items-center gap-1.5"><Film className="w-3.5 h-3.5 text-violet-300" /> Clé Pixabay — vidéos stock <span className="text-emerald-400 font-semibold">gratuite</span></label>
+          <div className="flex items-center gap-2 mt-1.5">
+            <input type="password" value={pixabay} onChange={(e) => setPixabay(e.target.value)} placeholder="Colle ta clé Pixabay (optionnel)" autoComplete="off" className="flex-1 min-w-0 glass rounded-xl px-3.5 py-2.5 text-sm border border-white/10" />
+            {value.pixabay ? <span className="text-[11px] font-bold text-emerald-400 flex items-center gap-1 shrink-0"><Check className="w-3.5 h-3.5" /> Active</span> : null}
+          </div>
+          <a href="https://pixabay.com/api/docs/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] font-semibold text-violet-300 hover:text-white mt-1.5">
+            Voir ma clé Pixabay sur pixabay.com/api/docs <ExternalLink className="w-3 h-3" />
+          </a>
+          <p className="text-[11px] text-zinc-500 mt-1 leading-relaxed">Utile si Pexels bloque la création de nouvelles clés : la clé Pixabay s'affiche dès que tu es connecté, sans demande à remplir.</p>
         </div>
       </div>
 
@@ -83,9 +97,19 @@ export default function UserKeysPanel({ value, onChange }: Props) {
               <li>Clique pour afficher/copier ta clé personnelle.</li>
               <li>Reviens ici, colle-la dans le champ Pexels, puis clique « Enregistrer ».</li>
               <li>Gratuit : 200 recherches/heure et 20 000/mois. AdReel affiche le crédit du vidéaste (ex. « Vidéo : Prénom / Pexels »), comme demandé par Pexels.</li>
+              <li><b>Attention :</b> il arrive que Pexels affiche « L'émission de nouvelles clés API est actuellement suspendue ». Si c'est ton cas, ne force pas : utilise la clé Pixabay ci-dessous, elle donne les mêmes vidéos stock gratuites dans AdReel.</li>
             </ol>
           </div>
-          <p className="text-zinc-500">⚠️ Ne colle jamais tes clés dans un chat ou un email. Ici, elles ne servent qu'à appeler Gemini/Pexels depuis ton navigateur, avec ta clé.</p>
+          <div>
+            <p className="font-bold text-white">C) Clé Pixabay — vidéos stock si Pexels est bloqué</p>
+            <ol className="list-decimal ml-4 mt-1.5 space-y-1">
+              <li>Ouvre <span className="text-[#C6FF3E]">pixabay.com</span> et clique <b>« S'inscrire »</b> : crée un compte gratuit (email ou Google/Facebook), puis connecte-toi.</li>
+              <li>Une fois connecté, ouvre <span className="text-[#C6FF3E]">pixabay.com/api/docs/</span></li>
+              <li>Sur cette page, va dans <b>« Search Images »</b>, puis dans les <b>paramètres</b> : le champ <b>« key »</b> affiche directement ta clé personnelle (une longue suite de chiffres et de lettres). Copie-la.</li>
+              <li>Reviens ici, colle-la dans le champ Pixabay, puis clique « Enregistrer ». C'est prêt : AdReel peut chercher des vidéos stock Pixabay (gratuites, environ 100 recherches/minute). AdReel affiche le crédit de l'auteur, comme demandé par Pixabay.</li>
+            </ol>
+          </div>
+          <p className="text-zinc-500">⚠️ Ne colle jamais tes clés dans un chat ou un email. Ici, elles ne servent qu'à appeler Gemini/Pexels/Pixabay depuis ton navigateur, avec ta clé.</p>
         </div>
       </details>
     </section>

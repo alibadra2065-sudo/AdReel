@@ -12,7 +12,7 @@ export interface Scene {
   visual: string; // emoji / label for visual
   gradient: string;
   imageUrl?: string; // real product/site image assigned to this scene
-  videoUrl?: string; // stock B-roll video (Pexels) for preview playback
+  videoUrl?: string; // stock B-roll video (Pexels/Pixabay) for preview playback
 }
 
 export interface StockClip {
@@ -23,6 +23,7 @@ export interface StockClip {
   photographer: string;
   width: number;
   height: number;
+  source?: "pexels" | "pixabay";
 }
 
 /** Real content fetched from a product / SaaS URL by /api/analyze */
@@ -83,4 +84,6 @@ export interface StudioConfig {
   subtitles: boolean;
   useSiteImages?: boolean;
   stockVideos?: StockClip[];
+  /** When the user explicitly picks a stock clip, it wins over uploaded captures. */
+  stockFirst?: boolean;
 }
